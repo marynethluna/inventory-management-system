@@ -17,7 +17,7 @@ Route::get('/health', fn () => ['status' => 'ok', 'service' => 'school-inventory
 
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
-    Route::post('/signup', [AuthController::class, 'signup']);
+    Route::post('/signup', [AuthController::class, 'signup'])->middleware('throttle:10,1');
     Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:5,1');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 

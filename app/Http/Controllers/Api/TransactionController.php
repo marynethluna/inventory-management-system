@@ -21,6 +21,11 @@ class TransactionController extends Controller
         Gate::authorize('transactions:read');
         $limit = min(100, max(1, (int) $request->query('limit', 12)));
 
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
         $query = StockTransaction::with(['item', 'recorder']);
 
         if ($request->filled('from')) {

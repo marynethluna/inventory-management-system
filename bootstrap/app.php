@@ -18,6 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'active.account' => EnsureActiveAccount::class,
         ]);
+        // The React SPA owns every sign-in screen, so no named "login" route exists.
+        // Returning null keeps unauthenticated API callers on the JSON 401 path
+        // (shouldRenderJsonWhen) instead of failing with "Route [login] not defined".
+        $middleware->redirectGuestsTo(fn () => null);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

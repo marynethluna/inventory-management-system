@@ -23,6 +23,11 @@ class BorrowController extends Controller
         Gate::authorize('borrows:read');
         $limit = min(100, max(1, (int) $request->query('limit', 12)));
 
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
         $query = BorrowRecord::with(['item', 'recorder', 'returner']);
 
         if ($request->filled('from')) {

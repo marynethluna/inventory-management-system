@@ -31,10 +31,31 @@ class AuthController extends Controller
         $user = User::where(str_contains($identifier, '@') ? 'email' : 'username', $identifier)->first();
 
         if (! $user || ! Hash::check($request->password, $user->password)) {
+            // Audit failed sign-ins so administrators can spot brute-force or misuse.
+            $this->logActivity(
+                $request,
+                'Failed login attempt',
+                'User',
+                (string) $user?->id,
+                $user?->username ?? $identifier,
+                $user
+                    ? 'Incorrect password entered for an existing account.'
+                    : 'Sign-in attempted with credentials that do not match any account.',
+            );
+
             return response()->json(['message' => 'Incorrect username or password.'], 401);
         }
 
         if (! $user->is_active) {
+            $this->logActivity(
+                $request,
+                'Failed login attempt',
+                'User',
+                (string) $user->id,
+                $user->username,
+                'Correct password entered, but the account is deactivated.',
+            );
+
             return response()->json(['message' => 'This account has been deactivated.'], 403);
         }
 

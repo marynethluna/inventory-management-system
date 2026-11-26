@@ -32,6 +32,8 @@ class ReportController extends Controller
                 'borrows',
                 'transactions',
             ])],
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
         ])['type'] ?? 'inventory';
         if (in_array($type, ['stock-in', 'stock-out', 'transactions'], true)) {
             Gate::authorize('transactions:read');

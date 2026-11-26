@@ -1,0 +1,52 @@
+UPDATE INSTRUCTIONS — Inventory Management System (requirements-alignment update)
+=================================================================================
+
+This zip contains ONLY the files that changed (relative to the original
+GitHub repository). It does NOT contain:
+  .env                      -> your database credentials stay untouched
+  database/                 -> your existing data stays untouched
+  config/, composer.*, .git -> your project setup stays untouched
+  vendor/, node_modules/    -> no composer/npm install needed (no new dependencies)
+
+HOW TO APPLY
+------------
+1. Extract this zip.
+2. Open the extracted folder and your existing project folder side by side.
+3. Select everything inside the extracted folder, COPY, then PASTE into your
+   existing project folder (the one that contains app/, routes/, client/, etc.).
+4. When your computer asks "Replace or Skip files?" choose
+   >>> REPLACE <<<
+
+   IMPORTANT: choosing "Skip" keeps your OLD files and none of the fixes
+   would apply. The only files that conflict are files meant to be replaced.
+   Brand-new files (the new tests) are simply added with no prompt.
+
+DO I NEED TO RUN ANYTHING AFTER?
+--------------------------------
+- No migration needed:  no database structure changed. Your data is safe.
+- No composer/npm need: no new packages were added.
+- The React bundle in public/ is already rebuilt and included — your app
+  serves the updated UI immediately (hard refresh: Ctrl+Shift+R).
+- Optional (recommended): run the tests to confirm everything works:
+      php artisan test
+  All 64 tests should pass (was 47).
+
+OPTIONAL CLEANUP (not required)
+-------------------------------
+Your old public/assets contains previous JS/CSS bundles that are no longer
+referenced (the new index.html points to new hashed filenames). The app
+works fine with them present, but you may delete the old files inside
+public/assets first before pasting, if you want to avoid leftover clutter.
+
+WHAT CHANGED (summary)
+----------------------
+- Inventory Staff can now record Borrowing & Returns and view Reports
+  (export/PDF/print remain Administrator-only), matching the project spec.
+- The Role permissions table on the User Management page now shows the
+  updated access levels (it previously displayed the old limits).
+- Security: failed login attempts are now recorded in Activity Logs;
+  signup is rate-limited; date filters are validated (clean 422 instead
+  of a 500 error); CSV exports block formula injection; unauthenticated
+  requests now always get a proper JSON 401.
+- 17 new tests covering the staff borrow workflow, validation, auditing,
+  throttling and stock-integrity guards.

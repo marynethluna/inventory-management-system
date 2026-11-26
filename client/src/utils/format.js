@@ -113,13 +113,24 @@ export function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/**
+ * Neutralize CSV formula injection (OWASP): a cell beginning with = + - @,
+ * a tab or a carriage return could execute as a spreadsheet formula when the
+ * exported file is opened in Excel. Prefixing an apostrophe forces the cell
+ * to be treated as plain text.
+ */
+function sanitizeCsvCell(value) {
+  const text = String(value);
+  return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
+}
+
 export function exportCSV(filename, columns, rows) {
   const header = columns.map((column) => `"${column.label.replace(/"/g, '""')}"`).join(',');
   const body = rows.map((row) =>
     columns
       .map((column) => {
         const value = cellValue(row[column.key], column.key);
-        return `"${String(value).replace(/"/g, '""')}"`;
+        return `"${sanitizeCsvCell(value).replace(/"/g, '""')}"`;
       })
       .join(',')
   );

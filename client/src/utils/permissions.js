@@ -11,14 +11,14 @@ export const PERMISSIONS = {
   'transactions:read': ['Administrator', 'Inventory Staff'],
   'transactions:create': ['Administrator', 'Inventory Staff'],
   'transactions:adjust': ['Administrator'],
-  'borrows:read': ['Administrator'],
-  'borrows:create': ['Administrator'],
-  'borrows:update': ['Administrator'],
+  'borrows:read': ['Administrator', 'Inventory Staff'],
+  'borrows:create': ['Administrator', 'Inventory Staff'],
+  'borrows:update': ['Administrator', 'Inventory Staff'],
   'categories:read': ['Administrator', 'Inventory Staff', 'Viewer'],
   'categories:manage': ['Administrator'],
   'places:read': ['Administrator', 'Inventory Staff', 'Viewer'],
   'places:manage': ['Administrator'],
-  'reports:read': ['Administrator', 'Viewer'],
+  'reports:read': ['Administrator', 'Inventory Staff', 'Viewer'],
   'reports:generate': ['Administrator'],
   'users:read': ['Administrator'],
   'users:manage': ['Administrator'],
@@ -34,7 +34,7 @@ export const ROLE_LABELS = {
 
 export const ROLE_DESCRIPTIONS = {
   Administrator: 'Manage user accounts, roles, permissions, all inventory records, reports and activity logs.',
-  'Inventory Staff': 'Manage products, record stock movements, view transaction history and receive low-stock alerts.',
+  'Inventory Staff': 'Manage products, record stock movements and borrowing/returns, view transaction history and inventory reports, and receive low-stock alerts.',
   Viewer: 'Read-only access to inventory information and inventory reports.',
 };
 

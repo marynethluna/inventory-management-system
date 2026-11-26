@@ -16,6 +16,13 @@ class AuthenticationSecurityTest extends TestCase
         $this->getJson('/api/items')->assertUnauthorized();
     }
 
+    public function test_protected_api_returns_a_json_401_even_without_an_accept_header(): void
+    {
+        // Plain requests (no "Accept: application/json") must not crash with
+        // "Route [login] not defined" now that guests are never redirected.
+        $this->call('GET', '/api/items')->assertUnauthorized();
+    }
+
     public function test_first_party_login_authenticates_following_requests_with_a_session(): void
     {
         $user = $this->createUser('cookie-session-user');

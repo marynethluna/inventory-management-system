@@ -33,7 +33,7 @@ class RoleAccessTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_inventory_staff_can_read_stock_history_but_cannot_access_borrowing_or_reports(): void
+    public function test_inventory_staff_can_read_stock_history_borrowing_and_view_reports(): void
     {
         $staff = $this->createUser('inventory-staff-reader', 'Inventory Staff');
 
@@ -41,17 +41,20 @@ class RoleAccessTest extends TestCase
             ->getJson('/api/transactions')
             ->assertOk();
 
+        // Staff now handle day-to-day borrowing and returns.
         $this->actingAs($staff, 'sanctum')
             ->getJson('/api/borrows')
-            ->assertForbidden();
+            ->assertOk();
 
+        // Authorization passes, so an empty payload reaches validation instead of being rejected.
         $this->actingAs($staff, 'sanctum')
             ->postJson('/api/borrows', [])
-            ->assertForbidden();
+            ->assertUnprocessable();
 
+        // Staff can view inventory reports, but only administrators may generate/export them.
         $this->actingAs($staff, 'sanctum')
             ->getJson('/api/reports?type=inventory')
-            ->assertForbidden();
+            ->assertOk();
     }
 
     public function test_inventory_staff_can_add_and_update_products_record_stock_and_receive_low_stock_notifications(): void

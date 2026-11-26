@@ -16,7 +16,7 @@ A full-stack **School & Computer Laboratory Inventory Management System** built 
 ### User Roles
 
 - **Administrator:** Manages user accounts, role assignments, all inventory records, borrowing/returns, product categories, storage places, settings, activity logs, and report generation/printing.
-- **Inventory Staff:** Adds and updates products, records incoming/outgoing stock, views transaction history, monitors available quantities, and receives low-stock notifications. Staff cannot manage users, categories, storage places, borrowing/returns, or reports.
+- **Inventory Staff:** Adds and updates products, records incoming/outgoing stock, records equipment borrows and returns, views transaction history and inventory reports, monitors available quantities, and receives low-stock notifications. Staff cannot manage user accounts, categories, storage places, or system settings; report export/printing is reserved for administrators.
 - **Viewer:** Can view inventory information and inventory reports only. Transaction and borrowing details, report export, and printing are restricted.
 
 ---

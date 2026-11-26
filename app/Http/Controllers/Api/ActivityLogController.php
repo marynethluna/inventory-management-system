@@ -24,6 +24,11 @@ class ActivityLogController extends Controller
         Gate::authorize('logs:read');
         $limit = min(100, max(1, (int) $request->query('limit', 20)));
 
+        $request->validate([
+            'from' => ['nullable', 'date'],
+            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+        ]);
+
         $query = ActivityLog::query();
         if ($request->filled('from')) {
             $query->where('created_at', '>=', Carbon::parse($request->query('from'))->startOfDay());
