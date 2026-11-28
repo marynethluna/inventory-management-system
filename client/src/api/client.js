@@ -62,7 +62,9 @@ async function request(path, { method = 'GET', body, params, signal } = {}) {
 
   const requestMethod = method.toUpperCase();
   const headers = { Accept: 'application/json' };
-  if (body !== undefined && body !== null) headers['Content-Type'] = 'application/json';
+  if (body !== undefined && body !== null && !(body instanceof FormData)) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (memoryToken) headers.Authorization = `Bearer ${memoryToken}`;
   if (!SAFE_METHODS.has(requestMethod)) {
     headers['X-XSRF-TOKEN'] = await initializeCsrfProtection();
@@ -72,7 +74,7 @@ async function request(path, { method = 'GET', body, params, signal } = {}) {
     method: requestMethod,
     credentials: 'include',
     headers,
-    body: body ? JSON.stringify(body) : undefined,
+    body: body instanceof FormData ? body : (body ? JSON.stringify(body) : undefined),
     signal,
   });
 
@@ -100,6 +102,7 @@ async function request(path, { method = 'GET', body, params, signal } = {}) {
 export const api = {
   get: (path, params) => request(path, { params }),
   post: (path, body) => request(path, { method: 'POST', body }),
+  postForm: (path, formData) => request(path, { method: 'POST', body: formData }),
   patch: (path, body) => request(path, { method: 'PATCH', body }),
   put: (path, body) => request(path, { method: 'PUT', body }),
   delete: (path) => request(path, { method: 'DELETE' }),

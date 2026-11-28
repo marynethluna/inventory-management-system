@@ -61,7 +61,7 @@ class UserController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:80'],
             'username' => ['required', 'string', 'min:3', 'max:30', 'regex:/^[a-z0-9._-]+$/i', 'unique:users,username'],
-            'email' => ['nullable', 'email', 'max:120', 'unique:users,email'],
+            'email' => ['required', 'email', 'max:120', 'unique:users,email'],
             'role' => ['required', 'in:Administrator,Inventory Staff,Viewer'],
             'password' => ['required', 'string', 'max:72', Password::defaults()],
         ]);

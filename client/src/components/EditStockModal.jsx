@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { Modal } from './Modal';
 import { ItemSelect } from './ItemSelect';
 import { formatNumber, todayISO } from '../utils/format';
+import { CONDITIONS } from '../utils/constants';
 
 export const STOCK_ACTIONS = [
   { value: 'Stock In', label: 'Stock In', hint: 'Receive new units into the inventory.', icon: ArrowDownToLine },
@@ -23,12 +24,13 @@ export const STOCK_ACTIONS = [
  * Client-side validation mirrors the server rules (positive integers, no
  * stock-out beyond the available quantity, reason required for out/adjustment).
  */
-export function EditStockModal({ open, onClose, items = [], initialAction = 'Stock In', initialItemId = '', onSaved }) {
+export function EditStockModal({ open, onClose, items = [], initialAction = 'Stock In', onSaved }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'Administrator';
 
   const [action, setAction] = useState(initialAction);
-  const [form, setForm] = useState({ itemId: '', quantity: 1, date: todayISO(), supplier: '', reason: '', remarks: '' });
+  const [form, setForm] = useState({ itemId: '', quantity: 1, date: todayISO(), supplier: '', reason: '', remarks: '', condition: '' });
+  const [conditions, setConditions] = useState(CONDITIONS);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -37,19 +39,41 @@ export function EditStockModal({ open, onClose, items = [], initialAction = 'Sto
     if (!open) return;
     setAction(isAdmin || initialAction !== 'Adjustment' ? initialAction : 'Stock In');
     setForm({
-      itemId: initialItemId || items[0]?.id || '',
+      itemId: '',
       quantity: 1,
       date: todayISO(),
       supplier: '',
       reason: '',
       remarks: '',
+      condition: CONDITIONS[0],
     });
     setErrors({});
     setServerError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initialAction, initialItemId]);
+  }, [open, initialAction]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    let active = true;
+    api.get('/items/meta/units')
+      .then((result) => {
+        if (active) setConditions(result.conditions);
+      })
+      .catch((error) => {
+        if (active) setServerError(error.message || 'Unable to load inventory conditions.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [open]);
 
   const selectedItem = useMemo(() => items.find((item) => item.id === form.itemId), [items, form.itemId]);
+  const conditionOptions = useMemo(() => {
+    if (selectedItem?.condition && !conditions.includes(selectedItem.condition)) {
+      return [selectedItem.condition, ...conditions];
+    }
+    return conditions;
+  }, [conditions, selectedItem]);
 
   const submit = async (event) => {
     event.preventDefault();
@@ -80,6 +104,7 @@ export function EditStockModal({ open, onClose, items = [], initialAction = 'Sto
       const result = await api.post('/transactions', {
         type: action,
         itemId: form.itemId,
+        ...(action === 'Stock In' ? { condition: form.condition } : {}),
         quantity,
         date: form.date,
         supplier: action === 'Stock In' ? form.supplier : '',
@@ -106,10 +131,22 @@ export function EditStockModal({ open, onClose, items = [], initialAction = 'Sto
     if (!selectedItem) return null;
     const quantity = Number(form.quantity);
     if (!Number.isFinite(quantity) || quantity < 0) return null;
-    if (action === 'Stock In') return selectedItem.quantity + quantity;
+    if (action === 'Stock In') {
+      const variant = items.find((item) => item.name === selectedItem.name
+        && item.categoryId === selectedItem.categoryId
+        && item.condition === form.condition);
+      return (variant?.quantity || 0) + quantity;
+    }
     if (action === 'Stock Out') return Math.max(0, selectedItem.quantity - quantity);
     return quantity;
-  }, [action, form.quantity, selectedItem]);
+  }, [action, form.condition, form.quantity, items, selectedItem]);
+
+  const stockInVariant = selectedItem && items.find((item) => item.name === selectedItem.name
+    && item.categoryId === selectedItem.categoryId
+    && item.condition === form.condition);
+  const currentStock = action === 'Stock In'
+    ? stockInVariant?.quantity || 0
+    : selectedItem?.quantity;
 
   return (
     <Modal
@@ -171,16 +208,38 @@ export function EditStockModal({ open, onClose, items = [], initialAction = 'Sto
               items={items}
               value={form.itemId}
               invalid={Boolean(errors.itemId)}
-              onChange={(itemId) => setForm({ ...form, itemId })}
+              onChange={(itemId) => {
+                const nextItem = items.find((item) => item.id === itemId);
+                setForm((current) => ({
+                  ...current,
+                  itemId,
+                  condition: nextItem?.condition || current.condition,
+                }));
+              }}
             />
             {errors.itemId && <span className="field-error">{errors.itemId}</span>}
             {selectedItem && (
               <span className="field-hint">
-                Current stock: <strong>{formatNumber(selectedItem.quantity)} {selectedItem.unit}</strong> · Minimum level{' '}
+                Selected condition: <strong>{selectedItem.condition}</strong> · Current stock: <strong>{formatNumber(selectedItem.quantity)} {selectedItem.unit}</strong> · Minimum level{' '}
                 {formatNumber(selectedItem.minimumStock)} · {selectedItem.category}
               </span>
             )}
           </div>
+
+          {action === 'Stock In' && (
+            <div className="field">
+              <label htmlFor="stock-condition">Condition of incoming stock <span className="req">*</span></label>
+              <select
+                id="stock-condition"
+                className="select"
+                value={form.condition}
+                onChange={(event) => setForm({ ...form, condition: event.target.value })}
+              >
+                {conditionOptions.map((condition) => <option key={condition} value={condition}>{condition}</option>)}
+              </select>
+              <span className="field-hint">Only the incoming units are assigned this condition.</span>
+            </div>
+          )}
 
           <div className="field">
             <label htmlFor="stock-quantity">
@@ -265,7 +324,7 @@ export function EditStockModal({ open, onClose, items = [], initialAction = 'Sto
         {selectedItem && preview !== null && (
           <div className="stock-preview" aria-live="polite">
             <span>
-              {selectedItem.name}: <strong>{formatNumber(selectedItem.quantity)}</strong> {selectedItem.unit}
+              {selectedItem.name} ({action === 'Stock In' ? form.condition : selectedItem.condition}): <strong>{formatNumber(currentStock)}</strong> {selectedItem.unit}
             </span>
             <span aria-hidden="true">→</span>
             <strong>{formatNumber(preview)} {selectedItem.unit}</strong>

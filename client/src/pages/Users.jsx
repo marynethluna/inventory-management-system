@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Eye,
+  EyeOff,
   KeyRound,
   Pencil,
   Plus,
@@ -43,6 +45,8 @@ const MATRIX = [
 
 function UserModal({ open, onClose, user, onSaved }) {
   const [form, setForm] = useState({ name: '', username: '', email: '', role: 'Viewer', password: '', confirm: '' });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -59,6 +63,8 @@ function UserModal({ open, onClose, user, onSaved }) {
       confirm: '',
     });
     setPasswordFocused(false);
+    setShowPassword(false);
+    setShowConfirm(false);
     setErrors({});
     setServerError('');
   }, [open, user]);
@@ -70,6 +76,7 @@ function UserModal({ open, onClose, user, onSaved }) {
     if (form.name.trim().length < 2) next.name = 'Enter the full name.';
     if (!user) {
       if (!/^[a-zA-Z0-9._-]{3,30}$/.test(form.username.trim())) next.username = 'Use 3–30 letters, numbers, dots, dashes or underscores.';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) next.email = 'Enter a valid email address.';
       if (passwordIssues(form.password).length) next.password = 'Password must meet all listed requirements.';
       if (form.confirm !== form.password) next.confirm = 'Passwords do not match.';
     }
@@ -139,7 +146,7 @@ function UserModal({ open, onClose, user, onSaved }) {
             <span className="field-hint">Permissions are enforced by the API.</span>
           </div>
           <div className="field span-2">
-            <label htmlFor="user-email">Email address</label>
+            <label htmlFor="user-email">Email address {!user && <span className="req">*</span>}</label>
             <input id="user-email" type="email" className={`input ${errors.email ? 'invalid' : ''}`} value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} maxLength={120} />
             {errors.email && <span className="field-error">{errors.email}</span>}
           </div>
@@ -147,13 +154,24 @@ function UserModal({ open, onClose, user, onSaved }) {
             <>
               <div className="field">
                 <label htmlFor="user-password">Temporary password <span className="req">*</span></label>
-                <input id="user-password" type="password" autoComplete="new-password" placeholder="••••••••••••" className={`input ${errors.password ? 'invalid' : ''}`} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} onFocus={() => setPasswordFocused(true)} onBlur={() => setPasswordFocused(false)} maxLength={72} />
+                <div
+                  className="pw-wrap"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) setPasswordFocused(false);
+                  }}
+                >
+                  <input id="user-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="••••••••••••" className={`input ${errors.password ? 'invalid' : ''}`} value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} onFocus={() => setPasswordFocused(true)} maxLength={72} />
+                  <button type="button" className="pw-toggle" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+                </div>
                 {errors.password && <span className="field-error">{errors.password}</span>}
                 <PasswordStrength value={form.password} isVisible={passwordFocused} />
               </div>
               <div className="field">
                 <label htmlFor="user-confirm">Confirm password <span className="req">*</span></label>
-                <input id="user-confirm" type="password" autoComplete="new-password" placeholder="••••••••••••" className={`input ${errors.confirm ? 'invalid' : ''}`} value={form.confirm} onChange={(event) => setForm({ ...form, confirm: event.target.value })} maxLength={72} />
+                <div className="pw-wrap">
+                  <input id="user-confirm" type={showConfirm ? 'text' : 'password'} autoComplete="new-password" placeholder="••••••••••••" className={`input ${errors.confirm ? 'invalid' : ''}`} value={form.confirm} onChange={(event) => setForm({ ...form, confirm: event.target.value })} maxLength={72} />
+                  <button type="button" className="pw-toggle" onClick={() => setShowConfirm((value) => !value)} aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}>{showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+                </div>
                 {errors.confirm && <span className="field-error">{errors.confirm}</span>}
               </div>
             </>
@@ -167,6 +185,8 @@ function UserModal({ open, onClose, user, onSaved }) {
 
 function ResetPasswordModal({ open, onClose, user, onSaved }) {
   const [form, setForm] = useState({ password: '', confirm: '' });
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -175,6 +195,8 @@ function ResetPasswordModal({ open, onClose, user, onSaved }) {
     if (open) {
       setForm({ password: '', confirm: '' });
       setPasswordFocused(false);
+      setShowPassword(false);
+      setShowConfirm(false);
       setError('');
     }
   }, [open]);
@@ -215,12 +237,23 @@ function ResetPasswordModal({ open, onClose, user, onSaved }) {
       <form id="reset-form" onSubmit={submit} noValidate>
         <div className="field">
           <label htmlFor="reset-password">New password</label>
-          <input id="reset-password" type="password" autoComplete="new-password" placeholder="••••••••••••" className="input" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} onFocus={() => setPasswordFocused(true)} onBlur={() => setPasswordFocused(false)} maxLength={72} />
+          <div
+            className="pw-wrap"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) setPasswordFocused(false);
+            }}
+          >
+            <input id="reset-password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" placeholder="••••••••••••" className="input" value={form.password} onChange={(event) => setForm({ ...form, password: event.target.value })} onFocus={() => setPasswordFocused(true)} maxLength={72} />
+            <button type="button" className="pw-toggle" onClick={() => setShowPassword((value) => !value)} aria-label={showPassword ? 'Hide password' : 'Show password'}>{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+          </div>
           <PasswordStrength value={form.password} isVisible={passwordFocused} />
         </div>
         <div className="field" style={{ marginTop: 12 }}>
           <label htmlFor="reset-confirm">Confirm password</label>
-          <input id="reset-confirm" type="password" autoComplete="new-password" placeholder="••••••••••••" className="input" value={form.confirm} onChange={(event) => setForm({ ...form, confirm: event.target.value })} maxLength={72} />
+          <div className="pw-wrap">
+            <input id="reset-confirm" type={showConfirm ? 'text' : 'password'} autoComplete="new-password" placeholder="••••••••••••" className="input" value={form.confirm} onChange={(event) => setForm({ ...form, confirm: event.target.value })} maxLength={72} />
+            <button type="button" className="pw-toggle" onClick={() => setShowConfirm((value) => !value)} aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}>{showConfirm ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+          </div>
         </div>
         {error && <div className="login-error" style={{ marginTop: 12 }}>{error}</div>}
       </form>

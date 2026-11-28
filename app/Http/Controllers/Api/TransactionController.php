@@ -23,7 +23,7 @@ class TransactionController extends Controller
 
         $request->validate([
             'from' => ['nullable', 'date'],
-            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
         ]);
 
         $query = StockTransaction::with(['item', 'recorder']);
@@ -35,13 +35,13 @@ class TransactionController extends Controller
             $query->where('date', '<=', Carbon::parse($request->query('to'))->endOfDay());
         }
         if ($request->filled('search')) {
-            $s = '%' . $request->query('search') . '%';
+            $s = '%'.$request->query('search').'%';
             $query->where(function ($q) use ($s) {
                 $q->where('reference', 'like', $s)
-                  ->orWhere('supplier', 'like', $s)
-                  ->orWhere('reason', 'like', $s)
-                  ->orWhereHas('item', fn ($iq) => $iq->where('name', 'like', $s)->orWhere('item_code', 'like', $s))
-                  ->orWhereHas('recorder', fn ($uq) => $uq->where('name', 'like', $s));
+                    ->orWhere('supplier', 'like', $s)
+                    ->orWhere('reason', 'like', $s)
+                    ->orWhereHas('item', fn ($iq) => $iq->where('name', 'like', $s)->orWhere('item_code', 'like', $s))
+                    ->orWhereHas('recorder', fn ($uq) => $uq->where('name', 'like', $s));
             });
         }
 
@@ -59,7 +59,7 @@ class TransactionController extends Controller
         foreach ($summaryRows as $row) {
             $summary[$row->type] = [
                 'quantity' => (int) $row->quantity,
-                'count'    => (int) $row->count,
+                'count' => (int) $row->count,
             ];
         }
 
@@ -67,10 +67,10 @@ class TransactionController extends Controller
 
         return response()->json([
             'transactions' => TransactionResource::collection($paginated->items()),
-            'total'        => $paginated->total(),
-            'page'         => $paginated->currentPage(),
-            'pages'        => max(1, $paginated->lastPage()),
-            'summary'      => $summary,
+            'total' => $paginated->total(),
+            'page' => $paginated->currentPage(),
+            'pages' => max(1, $paginated->lastPage()),
+            'summary' => $summary,
         ]);
     }
 
@@ -79,13 +79,14 @@ class TransactionController extends Controller
         Gate::authorize('transactions:create');
 
         $data = $request->validate([
-            'type'     => ['required', 'in:Stock In,Stock Out,Adjustment'],
-            'itemId'   => ['required', 'exists:items,id'],
+            'type' => ['required', 'in:Stock In,Stock Out,Adjustment'],
+            'itemId' => ['required', 'exists:items,id'],
             'quantity' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'date'     => ['nullable', 'date'],
+            'date' => ['nullable', 'date'],
             'supplier' => ['nullable', 'string', 'max:120'],
-            'reason'   => ['nullable', 'string', 'max:160'],
-            'remarks'  => ['nullable', 'string', 'max:300'],
+            'reason' => ['nullable', 'string', 'max:160'],
+            'remarks' => ['nullable', 'string', 'max:300'],
+            'condition' => ['nullable', 'string', 'max:50'],
         ]);
 
         $type = $data['type'];
@@ -114,6 +115,32 @@ class TransactionController extends Controller
 
             if (! $item->is_active) {
                 return response()->json(['message' => 'This item is archived and cannot receive new transactions.'], 400);
+            }
+
+            if ($type === 'Stock In') {
+                $condition = trim($data['condition'] ?? $item->condition);
+                if ($condition !== $item->condition) {
+                    $variant = Item::where('name', $item->name)
+                        ->where('category_id', $item->category_id)
+                        ->where('condition', $condition)
+                        ->where('is_active', true)
+                        ->lockForUpdate()
+                        ->first();
+
+                    $item = $variant ?? Item::create([
+                        'name' => $item->name,
+                        'category_id' => $item->category_id,
+                        'description' => $item->description,
+                        'quantity' => 0,
+                        'unit' => $item->unit,
+                        'minimum_stock' => $item->minimum_stock,
+                        'location' => $item->location,
+                        'condition' => $condition,
+                        'is_borrowable' => $item->is_borrowable,
+                        'created_by' => $request->user()->id,
+                        'updated_by' => $request->user()->id,
+                    ]);
+                }
             }
 
             $oldQty = $item->quantity;
@@ -146,44 +173,45 @@ class TransactionController extends Controller
             $delta = abs($item->quantity - $oldQty);
 
             $transaction = StockTransaction::create([
-                'type'          => $type,
-                'item_id'       => $item->id,
-                'quantity'      => $type === 'Adjustment' ? $delta : $qty,
+                'type' => $type,
+                'item_id' => $item->id,
+                'quantity' => $type === 'Adjustment' ? $delta : $qty,
                 'balance_after' => $item->quantity,
-                'date'          => $txnDate,
-                'supplier'      => $type === 'Stock In' ? $supplier : '',
-                'reason'        => $type === 'Stock In' ? '' : $reason,
-                'remarks'       => $type === 'Adjustment'
-                    ? "Counted quantity set to {$qty} (was {$oldQty}). " . ($remarks ?: $reason)
+                'date' => $txnDate,
+                'supplier' => $type === 'Stock In' ? $supplier : '',
+                'reason' => $type === 'Stock In' ? '' : $reason,
+                'remarks' => $type === 'Adjustment'
+                    ? "Counted quantity set to {$qty} (was {$oldQty}). ".($remarks ?: $reason)
                     : $remarks,
-                'recorded_by'   => $request->user()->id,
+                'recorded_by' => $request->user()->id,
             ]);
 
             $transaction->load(['item', 'recorder']);
 
             $this->logActivity(
                 $request,
-                'Recorded ' . strtolower($type),
+                'Recorded '.strtolower($type),
                 'Item',
                 (string) $item->id,
                 "{$item->item_code} · {$item->name}",
-                "{$type} of {$transaction->quantity} {$item->unit}. New balance: {$item->quantity}."
+                "{$type} of {$transaction->quantity} {$item->unit}. Condition: {$item->condition}. New balance: {$item->quantity}."
             );
 
             $msg = match ($type) {
-                'Stock In'  => "Stock in recorded. {$item->name} now has {$item->quantity} {$item->unit}.",
+                'Stock In' => "Stock in recorded as {$item->condition}. {$item->name} now has {$item->quantity} {$item->unit} in this condition.",
                 'Stock Out' => "Stock out recorded. {$item->name} now has {$item->quantity} {$item->unit}.",
-                default     => "Stock adjusted. {$item->name} now has {$item->quantity} {$item->unit}.",
+                default => "Stock adjusted. {$item->name} now has {$item->quantity} {$item->unit}.",
             };
 
             return response()->json([
-                'message'     => $msg,
+                'message' => $msg,
                 'transaction' => new TransactionResource($transaction),
-                'item'        => [
-                    'id'       => (string) $item->id,
-                    'name'     => $item->name,
+                'item' => [
+                    'id' => (string) $item->id,
+                    'name' => $item->name,
                     'quantity' => $item->quantity,
-                    'unit'     => $item->unit,
+                    'unit' => $item->unit,
+                    'condition' => $item->condition,
                 ],
             ], 201);
         });

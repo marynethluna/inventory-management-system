@@ -112,8 +112,6 @@ export function Layout() {
 
   const sidebarOpen = isDesktop ? pinned || hovered : mobileOpen;
   const contentShifted = isDesktop && pinned;
-  // Reports manages its own internal scroll area and needs a bounded height.
-  const fullHeight = location.pathname === '/reports';
 
   return (
     <div
@@ -155,12 +153,7 @@ export function Layout() {
           notifications={notifications}
           onRefreshNotifications={loadNotifications}
         />
-        <main
-          className={`content ${fullHeight ? 'content-fixed' : ''}`}
-          onMouseEnter={scheduleHide}
-          onFocus={scheduleHide}
-          aria-live="polite"
-        >
+        <main className="content" onMouseEnter={scheduleHide} onFocus={scheduleHide} aria-live="polite">
           <Outlet />
         </main>
       </div>

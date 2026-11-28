@@ -8,10 +8,14 @@ A full-stack **School & Computer Laboratory Inventory Management System** built 
 
 - **Role-Based Access Control (RBAC):** `Administrator`, `Inventory Staff`, and `Viewer` permissions enforced via Laravel Gates. The first-party React SPA uses Sanctum session cookies; bearer tokens remain available to stateless API clients.
 - **Inventory Management:** Full CRUD for equipment and school supplies, sequential item codes (`INV-0001`), low-stock/out-of-stock alerts, archiving, and restoration.
-- **Stock Transactions:** Atomic `Stock In`, `Stock Out`, and `Adjustment` tracking with automatic balance calculation (`TXN-00001`).
-- **Borrowing & Returns:** Track borrowed equipment (`BRW-0001`), expected return dates, overdue monitoring, and one-click return processing.
+- **Stock Transactions:** Atomic `Stock In`, `Stock Out`, and `Adjustment` tracking with automatic balance calculation (`TXN-00001`). Consumables such as paper, markers, and ink stay in inventory and are issued through `Stock Out`.
+- **Borrowing & Returns:** Track borrowable equipment (`BRW-0001`), expected return dates, overdue monitoring, and one-click return processing. Consumables are excluded from borrowing and return options.
 - **Dashboard & Reports:** Real-time stock metrics, 7-day stock movement charts, category breakdowns, and CSV/printable reports.
 - **Activity Logs & Settings:** Complete audit log of user actions plus customizable units, item conditions, and low-stock thresholds.
+
+### Consumables and Stock Out
+
+Consumables such as bond paper, markers, and printer ink remain in inventory for quantity and low-stock tracking, but are marked **Stock Out only** and cannot be borrowed. Record each issue with a Stock Out transaction and use its reason/remarks for the requester or purpose. Reusable assets such as printers, monitors, and peripherals can be marked borrowable and returned.
 
 ### User Roles
 

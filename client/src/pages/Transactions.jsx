@@ -282,7 +282,7 @@ export default function Transactions() {
                       </td>
                       <td>
                         <div className="cell-main">{txn.itemName}</div>
-                        <div className="cell-sub mono">{txn.itemCode}</div>
+                        <div className="cell-sub mono">{txn.itemCode}{txn.itemCondition ? ` · ${txn.itemCondition}` : ''}</div>
                       </td>
                       <td className="num">
                         <strong

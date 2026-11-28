@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Archive,
@@ -7,6 +7,8 @@ import {
   ArrowLeftRight,
   ArrowUpFromLine,
   Boxes,
+  ChevronDown,
+  ChevronRight,
   Eye,
   FilterX,
   MapPin,
@@ -39,6 +41,7 @@ function ItemForm({ open, onClose, item, categories, places = [], units = UNITS,
     minimumStock: '',
     location: '',
     condition: conditions[0] || '',
+    isBorrowable: true,
     description: '',
   };
   const [form, setForm] = useState(empty);
@@ -59,6 +62,7 @@ function ItemForm({ open, onClose, item, categories, places = [], units = UNITS,
         minimumStock: item.minimumStock,
         location: item.location,
         condition: item.condition,
+        isBorrowable: item.isBorrowable !== false,
         description: item.description,
       });
     } else {
@@ -101,6 +105,7 @@ function ItemForm({ open, onClose, item, categories, places = [], units = UNITS,
         ...(form.minimumStock === '' ? {} : { minimumStock: Number(form.minimumStock) }),
         location: form.location.trim(),
         condition: form.condition,
+        isBorrowable: form.isBorrowable,
         description: form.description.trim(),
         ...(item ? {} : { quantity: Number(form.quantity) }),
       };
@@ -205,6 +210,20 @@ function ItemForm({ open, onClose, item, categories, places = [], units = UNITS,
             </span>
           </div>
           <div className="field span-2">
+            <label className="checkbox-row">
+              <input
+                id="item-borrowable"
+                type="checkbox"
+                checked={form.isBorrowable}
+                onChange={(event) => setForm({ ...form, isBorrowable: event.target.checked })}
+              />
+              <span>Can be borrowed and returned</span>
+            </label>
+            <span className="field-hint">
+              Uncheck for consumables like paper, markers or ink. Their usage stays in stock and is recorded with Stock Out.
+            </span>
+          </div>
+          <div className="field span-2">
             <label htmlFor="item-description">Description</label>
             <textarea id="item-description" className="textarea" rows={2} value={form.description} onChange={update('description')} placeholder="Short description, specifications or usage notes" maxLength={500} />
           </div>
@@ -251,6 +270,7 @@ export default function Inventory() {
   const [stockAction, setStockAction] = useState('Stock In');
   const [archiveTarget, setArchiveTarget] = useState(null);
   const [archiveLoading, setArchiveLoading] = useState(false);
+  const [expandedGroups, setExpandedGroups] = useState({});
 
   const isStaff = can(user?.role, 'inventory:update');
   const canEditStock = can(user?.role, 'transactions:create');
@@ -301,6 +321,7 @@ export default function Inventory() {
           order: filters.order,
           page,
           limit: LIMIT,
+          groupVariants: true,
           archivedOnly: showArchivedOnly ? 'true' : 'false',
         });
         if (active) setData(result);
@@ -362,6 +383,47 @@ export default function Inventory() {
     } catch (error) {
       toast.error(error.message || 'Unable to restore the item.');
     }
+  };
+
+  const renderItemActions = (item) => (
+    <div className="row-actions">
+      <button type="button" className="icon-btn" title="View details" aria-label={`View ${item.name}`} onClick={() => setViewing(item)}>
+        <Eye size={14} />
+      </button>
+      {canEditStock && item.isActive && (
+        <button
+          type="button"
+          className="icon-btn"
+          title="Edit stock"
+          aria-label={`Edit stock for ${item.name}`}
+          onClick={() => {
+            setStockAction('Stock In');
+            setStockItem(item);
+          }}
+        >
+          <ArrowLeftRight size={14} />
+        </button>
+      )}
+      {isStaff && (
+        <button type="button" className="icon-btn" title="Edit item" aria-label={`Edit ${item.name}`} onClick={() => { setEditing(item); setFormOpen(true); }}>
+          <Pencil size={14} />
+        </button>
+      )}
+      {isAdmin && item.isActive && (
+        <button type="button" className="icon-btn danger" title="Archive item" aria-label={`Archive ${item.name}`} onClick={() => setArchiveTarget(item)}>
+          <Archive size={14} />
+        </button>
+      )}
+      {isAdmin && !item.isActive && (
+        <button type="button" className="icon-btn" title="Restore item" aria-label={`Restore ${item.name}`} onClick={() => restoreItem(item)}>
+          <ArchiveRestore size={14} />
+        </button>
+      )}
+    </div>
+  );
+
+  const toggleGroup = (key) => {
+    setExpandedGroups((current) => ({ ...current, [key]: !current[key] }));
   };
 
   const activeFilterCount = [filters.search, filters.category, filters.status, filters.condition].filter(Boolean).length + Number(showArchivedOnly);
@@ -477,68 +539,95 @@ export default function Inventory() {
                     <th className="num">Min. level</th>
                     <th>Status</th>
                     <th>Location</th>
-                    <th>Condition</th>
+                    <th>Conditions</th>
                     <th>Last updated</th>
                     <th className="text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((item) => (
-                    <tr key={item.id} className={item.status !== 'In Stock' ? 'is-low' : ''}>
-                      <td>
-                        <div className="cell-main">{item.name}</div>
-                        <div className="cell-sub mono">{item.itemCode}{!item.isActive ? ' · Archived' : ''}</div>
-                      </td>
-                      <td>{item.category}</td>
-                      <td className="num"><strong>{formatNumber(item.quantity)}</strong> <span className="tiny muted">{item.unit}</span></td>
-                      <td className="num">{formatNumber(item.minimumStock)}</td>
-                      <td><StatusBadge status={item.status} /></td>
-                      <td>
-                        <span className="row item-location" style={{ gap: 4, flexWrap: 'nowrap' }}>
-                          <MapPin size={12} style={{ color: 'var(--muted-light)' }} />
-                          <span className="small">{item.location || '—'}</span>
-                        </span>
-                      </td>
-                      <td><ConditionBadge condition={item.condition} /></td>
-                      <td className="nowrap small muted">{formatDate(item.lastUpdated)}</td>
-                      <td className="actions text-right">
-                        <div className="row-actions">
-                          <button type="button" className="icon-btn" title="View details" aria-label={`View ${item.name}`} onClick={() => setViewing(item)}>
-                            <Eye size={14} />
-                          </button>
-                          {canEditStock && item.isActive && (
-                            <button
-                              type="button"
-                              className="icon-btn"
-                              title="Edit stock"
-                              aria-label={`Edit stock for ${item.name}`}
-                              onClick={() => {
-                                setStockAction('Stock In');
-                                setStockItem(item);
-                              }}
-                            >
-                              <ArrowLeftRight size={14} />
-                            </button>
-                          )}
-                          {isStaff && (
-                            <button type="button" className="icon-btn" title="Edit item" aria-label={`Edit ${item.name}`} onClick={() => { setEditing(item); setFormOpen(true); }}>
-                              <Pencil size={14} />
-                            </button>
-                          )}
-                          {isAdmin && item.isActive && (
-                            <button type="button" className="icon-btn danger" title="Archive item" aria-label={`Archive ${item.name}`} onClick={() => setArchiveTarget(item)}>
-                              <Archive size={14} />
-                            </button>
-                          )}
-                          {isAdmin && !item.isActive && (
-                            <button type="button" className="icon-btn" title="Restore item" aria-label={`Restore ${item.name}`} onClick={() => restoreItem(item)}>
-                              <ArchiveRestore size={14} />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {data.groups.map((group) => {
+                    const expanded = Boolean(expandedGroups[group.key]);
+                    const singleVariant = group.variants.length === 1 ? group.variants[0] : null;
+
+                    return (
+                      <Fragment key={group.key}>
+                        <tr className={group.status !== 'In Stock' ? 'is-low' : ''}>
+                          <td>
+                            <div className="cell-main">{group.name}</div>
+                            <div className="cell-sub">
+                              {singleVariant ? singleVariant.itemCode : `${group.variants.length} condition variants`}
+                            </div>
+                          </td>
+                          <td>{group.category}</td>
+                          <td className="num"><strong>{formatNumber(group.quantity)}</strong> <span className="tiny muted">{group.unit}</span></td>
+                          <td className="num">{formatNumber(group.minimumStock)}</td>
+                          <td><StatusBadge status={group.status} /></td>
+                          <td>
+                            <span className="row item-location" style={{ gap: 4, flexWrap: 'nowrap' }}>
+                              <MapPin size={12} style={{ color: 'var(--muted-light)' }} />
+                              <span className="small">{group.location || '—'}</span>
+                            </span>
+                          </td>
+                          <td>
+                            {singleVariant
+                              ? <ConditionBadge condition={singleVariant.condition} />
+                              : <span className="small muted">{group.variants.length} conditions</span>}
+                          </td>
+                          <td className="nowrap small muted">{formatDate(group.lastUpdated)}</td>
+                          <td className="actions text-right">
+                            {singleVariant ? renderItemActions(singleVariant) : (
+                              <div className="row-actions">
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  title={expanded ? 'Collapse condition variants' : 'Expand condition variants'}
+                                  aria-label={`${expanded ? 'Collapse' : 'Expand'} ${group.name} condition variants`}
+                                  aria-expanded={expanded}
+                                  onClick={() => toggleGroup(group.key)}
+                                >
+                                  {expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                        {expanded && (
+                          <tr className="inventory-variants-row">
+                            <td colSpan={9}>
+                              <div className="inventory-variants-panel">
+                                <table className="data inventory-variants-table">
+                                  <thead>
+                                    <tr>
+                                      <th>Item code</th>
+                                      <th>Condition</th>
+                                      <th className="num">Quantity</th>
+                                      <th>Status</th>
+                                      <th className="num">Min. level</th>
+                                      <th>Last updated</th>
+                                      <th className="text-right">Actions</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {group.variants.map((item) => (
+                                      <tr key={item.id} className={item.status !== 'In Stock' ? 'is-low' : ''}>
+                                        <td className="mono">{item.itemCode}</td>
+                                        <td><ConditionBadge condition={item.condition} /></td>
+                                        <td className="num"><strong>{formatNumber(item.quantity)}</strong> <span className="tiny muted">{item.unit}</span></td>
+                                        <td><StatusBadge status={item.status} /></td>
+                                        <td className="num">{formatNumber(item.minimumStock)}</td>
+                                        <td className="nowrap small muted">{formatDate(item.lastUpdated)}</td>
+                                        <td className="actions text-right">{renderItemActions(item)}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -564,7 +653,6 @@ export default function Inventory() {
           onClose={() => setStockItem(null)}
           items={data?.items || []}
           initialAction={stockAction}
-          initialItemId={stockItem?.id || ''}
           onSaved={handleSaved}
         />
       )}

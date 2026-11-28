@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Category;
 use App\Models\Item;
-use App\Models\StockTransaction;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -133,6 +132,92 @@ class StockIntegrityGuardTest extends TestCase
             'quantity' => 3,
             'balance_after' => 9,
         ]);
+    }
+
+    public function test_stock_in_creates_a_condition_variant_without_changing_existing_stock(): void
+    {
+        $staff = $this->createUser('condition-stock-staff', 'Inventory Staff');
+        $category = Category::create(['name' => 'Condition variant category']);
+        $item = Item::create([
+            'name' => 'Condition variant laptop',
+            'category_id' => $category->id,
+            'quantity' => 8,
+            'unit' => 'pcs',
+            'condition' => 'Good',
+            'is_borrowable' => false,
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($staff, 'sanctum')
+            ->postJson('/api/transactions', [
+                'type' => 'Stock In',
+                'itemId' => $item->id,
+                'quantity' => 3,
+                'condition' => 'New',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('transaction.itemCondition', 'New')
+            ->assertJsonPath('item.condition', 'New');
+
+        $newVariantId = $response->json('transaction.itemId');
+
+        $this->assertDatabaseHas('items', [
+            'id' => $item->id,
+            'condition' => 'Good',
+            'quantity' => 8,
+            'is_borrowable' => false,
+        ]);
+        $this->assertDatabaseHas('items', [
+            'id' => $newVariantId,
+            'name' => $item->name,
+            'category_id' => $category->id,
+            'condition' => 'New',
+            'quantity' => 3,
+            'is_borrowable' => false,
+        ]);
+        $this->assertDatabaseHas('stock_transactions', [
+            'item_id' => $newVariantId,
+            'type' => 'Stock In',
+            'quantity' => 3,
+            'balance_after' => 3,
+        ]);
+    }
+
+    public function test_stock_in_adds_to_the_existing_matching_condition_variant(): void
+    {
+        $staff = $this->createUser('condition-merge-staff', 'Inventory Staff');
+        $category = Category::create(['name' => 'Condition merge category']);
+        $oldStock = Item::create([
+            'name' => 'Condition merge camera',
+            'category_id' => $category->id,
+            'quantity' => 8,
+            'unit' => 'pcs',
+            'condition' => 'Good',
+            'is_active' => true,
+        ]);
+        $newStock = Item::create([
+            'name' => $oldStock->name,
+            'category_id' => $category->id,
+            'quantity' => 2,
+            'unit' => 'pcs',
+            'condition' => 'New',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($staff, 'sanctum')
+            ->postJson('/api/transactions', [
+                'type' => 'Stock In',
+                'itemId' => $oldStock->id,
+                'quantity' => 3,
+                'condition' => 'New',
+            ])
+            ->assertCreated()
+            ->assertJsonPath('transaction.itemId', (string) $newStock->id)
+            ->assertJsonPath('item.quantity', 5);
+
+        $this->assertDatabaseHas('items', ['id' => $oldStock->id, 'condition' => 'Good', 'quantity' => 8]);
+        $this->assertDatabaseHas('items', ['id' => $newStock->id, 'condition' => 'New', 'quantity' => 5]);
+        $this->assertDatabaseCount('items', 2);
     }
 
     private function createUser(string $username, string $role = 'Viewer'): User

@@ -230,7 +230,9 @@ export function Topbar({ onMenuClick, pinned, notifications, onRefreshNotificati
             aria-haspopup="menu"
             aria-label="Account menu"
           >
-            <span className="avatar">{user?.initials || 'IM'}</span>
+            {user?.avatarUrl
+              ? <img className="avatar avatar-image" src={user.avatarUrl} alt="" />
+              : <span className="avatar">{user?.initials || 'IM'}</span>}
             <span className="user-meta">
               <b>{user?.name}</b>
               <small>{user?.role}</small>

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { formatNumber } from '../utils/format';
 
 function itemLabel(item) {
@@ -18,7 +18,7 @@ export function ItemSelect({ id, items = [], value, onChange, invalid = false })
   const filteredItems = useMemo(
     () =>
       items.filter((item) =>
-        [item.name, item.itemCode, item.category, item.location]
+        [item.name, item.itemCode, item.condition, item.category, item.location]
           .filter(Boolean)
           .some((field) => field.toLocaleLowerCase().includes(normalizedQuery))
       ),
@@ -41,6 +41,13 @@ export function ItemSelect({ id, items = [], value, onChange, invalid = false })
     onChange(item.id);
     setQuery(itemLabel(item));
     setOpen(false);
+  };
+
+  const clearSelection = () => {
+    onChange('');
+    setQuery('');
+    setOpen(true);
+    inputRef.current?.focus();
   };
 
   const handleKeyDown = (event) => {
@@ -90,6 +97,18 @@ export function ItemSelect({ id, items = [], value, onChange, invalid = false })
             }
           }}
         />
+        {(value || query) && (
+          <button
+            type="button"
+            className="item-picker-clear"
+            aria-label="Clear selected item"
+            title="Clear selected item"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={clearSelection}
+          >
+            <X size={15} />
+          </button>
+        )}
       </div>
       {open && (
         <div className="item-picker-list" id={`${id}-listbox`} role="listbox" aria-label="Inventory items">
@@ -110,6 +129,7 @@ export function ItemSelect({ id, items = [], value, onChange, invalid = false })
                   <b>{item.name}</b>
                   <small>
                     {item.itemCode}
+                    {item.condition ? ` · ${item.condition}` : ''}
                     {item.category ? ` · ${item.category}` : ''}
                     {item.location ? ` · ${item.location}` : ''}
                   </small>

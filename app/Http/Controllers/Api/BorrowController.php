@@ -25,7 +25,7 @@ class BorrowController extends Controller
 
         $request->validate([
             'from' => ['nullable', 'date'],
-            'to'   => ['nullable', 'date', 'after_or_equal:from'],
+            'to' => ['nullable', 'date', 'after_or_equal:from'],
         ]);
 
         $query = BorrowRecord::with(['item', 'recorder', 'returner']);
@@ -95,7 +95,7 @@ class BorrowController extends Controller
 
         $data = $request->validate([
             'borrowerName' => ['required', 'string', 'min:2', 'max:100'],
-            'borrowerIdNumber' => ['required', 'string', 'min:2', 'max:40'],
+            'borrowerIdNumber' => ['required', 'string', 'max:40'],
             'itemId' => ['required', 'exists:items,id'],
             'quantity' => ['required', 'integer', 'min:1', 'max:1000000'],
             'dateBorrowed' => ['nullable', 'date'],
@@ -106,13 +106,18 @@ class BorrowController extends Controller
         $dateBorrowed = ! empty($data['dateBorrowed']) ? Carbon::parse($data['dateBorrowed']) : now();
         $expectedReturn = Carbon::parse($data['expectedReturnDate']);
 
-        if ($expectedReturn->lt($dateBorrowed->copy()->startOfDay())) {
-            return response()->json(['message' => 'The expected return date cannot be earlier than the borrowing date.'], 400);
+        if ($expectedReturn->lt($dateBorrowed)) {
+            return response()->json(['message' => 'The expected return date and time cannot be earlier than the borrowing date and time.'], 400);
         }
 
         return DB::transaction(function () use ($data, $dateBorrowed, $expectedReturn, $request) {
             $item = Item::where('id', $data['itemId'])->lockForUpdate()->firstOrFail();
 
+            if (! $item->is_borrowable) {
+                return response()->json([
+                    'message' => 'This item is marked as Stock Out only and cannot be borrowed. Record its use with a Stock Out transaction.',
+                ], 400);
+            }
             if (! $item->is_active) {
                 return response()->json(['message' => 'This item is archived and cannot be borrowed.'], 400);
             }

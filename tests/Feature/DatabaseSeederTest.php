@@ -27,10 +27,20 @@ class DatabaseSeederTest extends TestCase
         $this->assertDatabaseHas('items', [
             'name' => 'Bond Paper (A4)',
             'location' => 'Supply Room',
+            'is_borrowable' => false,
         ]);
         $this->assertDatabaseHas('items', [
             'name' => 'Whiteboard Marker (box of 12)',
             'location' => 'Supply Room',
+            'is_borrowable' => false,
+        ]);
+        $this->assertDatabaseHas('items', [
+            'name' => 'Printer Ink Cartridge (Black)',
+            'is_borrowable' => false,
+        ]);
+        $this->assertDatabaseHas('items', [
+            'name' => 'Network Laser Printer',
+            'is_borrowable' => true,
         ]);
         $this->assertDatabaseHas('items', [
             'name' => 'HDMI Cable 1.5m',

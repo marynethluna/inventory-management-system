@@ -72,7 +72,7 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Monitors', 'description' => 'Display units, monitor stands and video cables for lab workstations.'],
             ['name' => 'System Units', 'description' => 'Desktop system units, internal storage and memory upgrades.'],
             ['name' => 'Projectors', 'description' => 'Projectors, screens and presentation accessories for classrooms.'],
-            ['name' => 'Other School Resources', 'description' => 'Consumables and shared school resources used across the laboratory.'],
+            ['name' => 'Other School Resources', 'description' => 'Shared laboratory equipment and supplies; consumables are tracked through Stock Out.'],
         ];
 
         $categories = [];
@@ -89,7 +89,7 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Computer Laboratory 1', 'area' => 'Laboratories', 'description' => 'Main teaching laboratory for BSIT programming classes.'],
             ['name' => 'Computer Laboratory 2', 'area' => 'Laboratories', 'description' => 'Multimedia and networking laboratory workstations.'],
             ['name' => 'AV Room', 'area' => 'Facilities', 'description' => 'Projectors, screens and audio-visual equipment storage.'],
-            ['name' => 'Laboratory Stockroom', 'area' => 'Storage', 'description' => 'Primary stockroom for spare parts and consumables.'],
+            ['name' => 'Laboratory Stockroom', 'area' => 'Storage', 'description' => 'Primary stockroom for borrowable equipment and spare parts.'],
             ['name' => 'Supply Room', 'area' => 'Storage', 'description' => 'General school supplies and paper stock.'],
             ['name' => 'Faculty Room', 'area' => 'Offices', 'description' => 'Equipment issued to and stored for faculty use.'],
             ['name' => 'Library', 'area' => 'Facilities', 'description' => 'Library computer stations and peripherals.'],
@@ -133,7 +133,7 @@ class DatabaseSeeder extends Seeder
             ],
         ];
 
-        // 6. All 20 Inventory Items + Historical Events
+        // 6. Inventory Items + Historical Events
         $itemDefs = [
             [
                 'name' => 'USB Wired Keyboard', 'category' => 'Keyboards', 'opening' => 24, 'minimumStock' => 10, 'unit' => 'pcs',
@@ -237,6 +237,7 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Bond Paper (A4)', 'category' => 'Other School Resources', 'opening' => 60, 'minimumStock' => 25, 'unit' => 'ream',
                 'location' => 'Supply Room', 'condition' => 'New',
+                'isBorrowable' => false,
                 'description' => 'A4 multi-purpose bond paper, 70gsm, 500 sheets per ream.',
                 'events' => [
                     ['type' => 'Stock In', 'qty' => 50, 'days' => 15, 'supplier' => 'National Book Store', 'remarks' => 'Quarterly supply order.'],
@@ -246,12 +247,14 @@ class DatabaseSeeder extends Seeder
             [
                 'name' => 'Whiteboard Marker (box of 12)', 'category' => 'Other School Resources', 'opening' => 18, 'minimumStock' => 10, 'unit' => 'box',
                 'location' => 'Supply Room', 'condition' => 'New',
+                'isBorrowable' => false,
                 'description' => 'Bullet-tip whiteboard markers, black and blue, box of 12.',
                 'events' => [['type' => 'Stock Out', 'qty' => 11, 'days' => 5, 'reason' => 'Faculty distribution', 'remarks' => 'Distributed to laboratory instructors.']],
             ],
             [
                 'name' => 'Printer Ink Cartridge (Black)', 'category' => 'Other School Resources', 'opening' => 9, 'minimumStock' => 6, 'unit' => 'pcs',
                 'location' => 'Laboratory Stockroom', 'condition' => 'New',
+                'isBorrowable' => false,
                 'description' => 'Black ink cartridge for the laboratory printer.',
                 'events' => [['type' => 'Stock Out', 'qty' => 5, 'days' => 4, 'reason' => 'Printer refill', 'remarks' => 'Used by the laboratory printer.']],
             ],
@@ -273,6 +276,12 @@ class DatabaseSeeder extends Seeder
                 'description' => 'Anti-static brush, microfiber cloth and cleaning solution set.',
                 'events' => [['type' => 'Stock Out', 'qty' => 2, 'days' => 9, 'reason' => 'Maintenance', 'remarks' => 'Quarterly preventive maintenance.']],
             ],
+            [
+                'name' => 'Network Laser Printer', 'category' => 'Other School Resources', 'opening' => 3, 'minimumStock' => 1, 'unit' => 'unit',
+                'location' => 'Computer Laboratory 1', 'condition' => 'Good',
+                'description' => 'Shared network laser printer available for temporary classroom or laboratory use.',
+                'events' => [['type' => 'Stock Out', 'qty' => 1, 'days' => 8, 'reason' => 'Laboratory deployment', 'remarks' => 'Assigned to the temporary workstation area.']],
+            ],
         ];
 
         $items = [];
@@ -293,6 +302,7 @@ class DatabaseSeeder extends Seeder
                 'minimum_stock' => $def['minimumStock'],
                 'location' => $def['location'],
                 'condition' => $def['condition'],
+                'is_borrowable' => $def['isBorrowable'] ?? true,
                 'created_by' => $admin->id,
                 'updated_by' => $admin->id,
                 'created_at' => $createdAt,

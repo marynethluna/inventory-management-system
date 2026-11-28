@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, Mail, Save, ShieldCheck, UserRound } from 'lucide-react';
+import { Camera, CheckCircle2, Mail, Save, ShieldCheck, UserRound } from 'lucide-react';
 import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
@@ -12,10 +12,43 @@ export default function Profile() {
   const toast = useToast();
   const [profile, setProfile] = useState({ name: '', email: '' });
   const [saving, setSaving] = useState(false);
+  const [avatarUploading, setAvatarUploading] = useState(false);
+  const [avatarPreview, setAvatarPreview] = useState('');
 
   useEffect(() => {
     if (user) setProfile({ name: user.name || '', email: user.email || '' });
   }, [user]);
+
+  const changeAvatar = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      toast.error('Choose a JPG, PNG or WebP image.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('The profile picture must be 2 MB or smaller.');
+      event.target.value = '';
+      return;
+    }
+
+    setAvatarPreview(URL.createObjectURL(file));
+    setAvatarUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append('avatar', file);
+      await api.postForm('/auth/profile/avatar', formData);
+      await refresh();
+      toast.success('Profile picture updated.');
+    } catch (error) {
+      setAvatarPreview('');
+      toast.error(error.message || 'Unable to update the profile picture.');
+    } finally {
+      setAvatarUploading(false);
+      event.target.value = '';
+    }
+  };
 
   const saveProfile = async (event) => {
     event.preventDefault();
@@ -42,7 +75,15 @@ export default function Profile() {
       <div className="settings-grid">
         <SectionCard title="My profile" description="Your account information and role" icon={UserRound}>
           <div className="profile-head">
-            <div className="avatar lg">{user?.initials || 'U'}</div>
+            <div className="profile-avatar-wrap">
+              {avatarPreview || user?.avatarUrl
+                ? <img className="profile-avatar" src={avatarPreview || user.avatarUrl} alt={user?.name || 'Profile'} />
+                : <div className="avatar lg">{user?.initials || 'U'}</div>}
+              <label className="avatar-upload-btn" title="Change profile picture" aria-label="Change profile picture">
+                {avatarUploading ? <span className="spinner" /> : <Camera size={14} />}
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={changeAvatar} disabled={avatarUploading} />
+              </label>
+            </div>
             <div>
               <h2>{user?.name}</h2>
               <p>@{user?.username}</p>

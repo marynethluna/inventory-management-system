@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -6,6 +6,8 @@ import {
   ArrowLeftRight,
   ArrowUpFromLine,
   Boxes,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   Download,
   FileBarChart2,
@@ -51,6 +53,87 @@ const SUMMARY_LABELS = {
 };
 
 const DATE_KEYS = new Set(['date', 'dateAdded', 'lastUpdated', 'dateBorrowed', 'expectedReturnDate', 'actualReturnDate']);
+const NUMERIC_KEYS = new Set(['quantity', 'balanceAfter', 'minimumStock']);
+const INVENTORY_GROUP_KEYS = ['name', 'categoryId', 'description', 'unit', 'minimumStock', 'location', 'isBorrowable'];
+const INVENTORY_VARIANT_COLUMN_KEYS = new Set(['itemCode', 'condition', 'quantity', 'minimumStock', 'status', 'dateAdded']);
+
+function sortReportRows(rows, sortKey, direction) {
+  if (!sortKey) return rows;
+
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const getValue = (row) => {
+    const value = row[sortKey];
+    if (sortKey === 'recordedBy') return value?.name;
+    if (sortKey === 'condition' && Array.isArray(row.conditions)) return row.conditions.join(', ');
+    if (sortKey === 'itemCode' && row.sortItemCode) return row.sortItemCode;
+    return value;
+  };
+
+  return [...rows].sort((firstRow, secondRow) => {
+    const firstValue = getValue(firstRow);
+    const secondValue = getValue(secondRow);
+    const firstEmpty = firstValue === null || firstValue === undefined || firstValue === '';
+    const secondEmpty = secondValue === null || secondValue === undefined || secondValue === '';
+
+    if (firstEmpty || secondEmpty) {
+      return firstEmpty === secondEmpty ? 0 : firstEmpty ? 1 : -1;
+    }
+
+    let comparison;
+    if (NUMERIC_KEYS.has(sortKey)) {
+      comparison = Number(firstValue) - Number(secondValue);
+    } else if (DATE_KEYS.has(sortKey)) {
+      const firstDate = Date.parse(firstValue);
+      const secondDate = Date.parse(secondValue);
+      comparison = Number.isNaN(firstDate) || Number.isNaN(secondDate)
+        ? collator.compare(String(firstValue), String(secondValue))
+        : firstDate - secondDate;
+    } else {
+      comparison = collator.compare(String(firstValue), String(secondValue));
+    }
+
+    return direction === 'asc' ? comparison : -comparison;
+  });
+}
+
+function groupInventoryRows(rows) {
+  const groups = new Map();
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+  rows.forEach((row) => {
+    const key = JSON.stringify(INVENTORY_GROUP_KEYS.map((column) => row[column]));
+    let group = groups.get(key);
+    if (!group) {
+      group = {
+        ...row,
+        key,
+        quantity: 0,
+        variants: [],
+        conditions: [],
+        sortItemCode: row.itemCode,
+      };
+      groups.set(key, group);
+    }
+
+    group.quantity += Number(row.quantity) || 0;
+    group.variants.push(row);
+    if (collator.compare(row.itemCode, group.sortItemCode) < 0) group.sortItemCode = row.itemCode;
+    if (!group.conditions.includes(row.condition)) group.conditions.push(row.condition);
+    if (row.dateAdded && (!group.dateAdded || row.dateAdded < group.dateAdded)) group.dateAdded = row.dateAdded;
+  });
+
+  return [...groups.values()].map((group) => {
+    const variants = [...group.variants].sort((first, second) =>
+      collator.compare(first.condition, second.condition) || collator.compare(first.itemCode, second.itemCode)
+    );
+    const conditions = [...group.conditions].sort(collator.compare);
+    const status = group.quantity === 0
+      ? 'Out of Stock'
+      : group.quantity <= Number(group.minimumStock) ? 'Low Stock' : 'In Stock';
+
+    return { ...group, variants, conditions, condition: conditions.join(', '), status };
+  });
+}
 
 function renderCell(row, column) {
   const value = row[column.key];
@@ -89,9 +172,17 @@ export default function Reports() {
     return availableReportTypes.some((entry) => entry.value === requestedType) ? requestedType : 'inventory';
   });
   const [filters, setFilters] = useState({ from: '', to: '', category: '', search: '' });
+  const [sortBy, setSortBy] = useState('');
+  const [sortDirection, setSortDirection] = useState('asc');
+  const [expandedGroups, setExpandedGroups] = useState({});
   const [categories, setCategories] = useState([]);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    setSortBy('');
+    setSortDirection('asc');
+  }, [type]);
 
   useEffect(() => {
     api
@@ -130,6 +221,16 @@ export default function Reports() {
   const rows = data?.rows || [];
   const columns = data?.columns || [];
   const summary = data?.summary || {};
+  const isInventoryReport = ['inventory', 'available', 'low', 'out'].includes(type);
+  const activeSortKey = columns.some((column) => column.key === sortBy) ? sortBy : '';
+  const groupedRows = useMemo(() => (isInventoryReport ? groupInventoryRows(rows) : []), [isInventoryReport, rows]);
+  const sortedRows = useMemo(() => sortReportRows(rows, activeSortKey, sortDirection), [activeSortKey, rows, sortDirection]);
+  const sortedGroupedRows = useMemo(
+    () => sortReportRows(groupedRows, activeSortKey, sortDirection),
+    [activeSortKey, groupedRows, sortDirection]
+  );
+  const displayRows = isInventoryReport ? sortedGroupedRows : sortedRows;
+  const variantColumns = columns.filter((column) => INVENTORY_VARIANT_COLUMN_KEYS.has(column.key));
 
   const summaryItems = useMemo(
     () =>
@@ -158,7 +259,7 @@ export default function Reports() {
       toast.error('There are no records to export.');
       return;
     }
-    exportCSV(`${fileBase}.csv`, columns, rows);
+    exportCSV(`${fileBase}.csv`, columns, sortedRows);
     toast.success('CSV report downloaded.');
   };
 
@@ -173,7 +274,7 @@ export default function Reports() {
         title: activeType?.label || 'Inventory report',
         subtitle: `${subtitle} · Generated ${formatDateTime(new Date())} by ${user?.name}`,
         columns,
-        rows,
+        rows: sortedRows,
         summary: summaryItems,
       });
       toast.success('PDF report downloaded.');
@@ -194,8 +295,7 @@ export default function Reports() {
 
   return (
     <div className="reports-page">
-      {/* Sticky zone: title, actions, report type cards and the filter bar. */}
-      <div className="reports-sticky no-print">
+      <div className="reports-controls no-print">
         <div className="page-head" style={{ marginBottom: 12 }}>
           <div>
             <h1>Reports</h1>
@@ -290,6 +390,27 @@ export default function Reports() {
                 </option>
               ))}
             </select>
+            <select
+              className="select report-sort-select"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value)}
+              aria-label="Sort report by"
+            >
+              <option value="">Default order</option>
+              {columns.map((column) => (
+                <option key={column.key} value={column.key}>{column.label}</option>
+              ))}
+            </select>
+            <select
+              className="select report-sort-direction"
+              value={sortDirection}
+              onChange={(event) => setSortDirection(event.target.value)}
+              aria-label="Sort direction"
+              disabled={!activeSortKey}
+            >
+              <option value="asc">Ascending</option>
+              <option value="desc">Descending</option>
+            </select>
             {hasFilters && (
               <button
                 type="button"
@@ -300,13 +421,14 @@ export default function Reports() {
               </button>
             )}
             <div className="spacer" />
-            <span className="filter-count">{loading ? 'Generating…' : `${rows.length} record(s)`}</span>
+            <span className="filter-count">
+              {loading ? 'Generating…' : isInventoryReport ? `${groupedRows.length} item group(s)` : `${rows.length} record(s)`}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Only this area scrolls. */}
-      <div className="reports-scroll">
+      <div className="reports-results">
         <SectionCard className="flush print-area">
           <div className="report-title">
             <div className="row" style={{ justifyContent: 'space-between', gap: 10 }}>
@@ -338,30 +460,136 @@ export default function Reports() {
               description="Try adjusting the date range, category or search filters. Reports reflect the records currently stored in the inventory database."
             />
           ) : (
-            <div className="table-wrap">
-              <table className="data">
-                <thead>
-                  <tr>
-                    {columns.map((column) => (
-                      <th key={column.key} className={column.align === 'right' ? 'num' : ''}>
-                        {column.label}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row, index) => (
-                    <tr key={row.id || `${row.reference || index}`}>
+            <>
+              <div className={`table-wrap ${isInventoryReport ? 'report-screen-table' : ''}`}>
+                <table className={`data report-table ${isInventoryReport ? 'inventory-report-table' : ''}`}>
+                  {isInventoryReport && (
+                    <colgroup>
+                      <col className="report-col-id" />
+                      <col className="report-col-name" />
+                      <col className="report-col-category" />
+                      <col className="report-col-quantity" />
+                      <col className="report-col-unit" />
+                      <col className="report-col-minimum" />
+                      <col className="report-col-status" />
+                      <col className="report-col-location" />
+                      <col className="report-col-condition" />
+                      <col className="report-col-date" />
+                    </colgroup>
+                  )}
+                  <thead>
+                    <tr>
                       {columns.map((column) => (
-                        <td key={column.key} className={column.align === 'right' ? 'num' : ''}>
-                          {renderCell(row, column)}
-                        </td>
+                        <th key={column.key} className={column.align === 'right' ? 'num' : ''}>
+                          {column.label}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {displayRows.map((row, index) => {
+                      if (!isInventoryReport) {
+                        return (
+                          <tr key={row.id || `${row.reference || index}`}>
+                            {columns.map((column) => (
+                              <td key={column.key} className={column.align === 'right' ? 'num' : ''}>
+                                {renderCell(row, column)}
+                              </td>
+                            ))}
+                          </tr>
+                        );
+                      }
+
+                      const hasVariants = row.variants.length > 1;
+                      const expanded = Boolean(expandedGroups[row.key]);
+
+                      return (
+                        <Fragment key={row.key}>
+                          <tr className={row.status !== 'In Stock' ? 'is-low' : ''}>
+                            {columns.map((column) => (
+                              <td key={column.key} className={column.align === 'right' ? 'num' : ''}>
+                                {hasVariants && column.key === 'itemCode' ? (
+                                  <button
+                                    type="button"
+                                    className="report-variant-toggle"
+                                    aria-label={`${expanded ? 'Collapse' : 'Expand'} ${row.name} condition variants`}
+                                    aria-expanded={expanded}
+                                    onClick={() => setExpandedGroups((current) => ({ ...current, [row.key]: !current[row.key] }))}
+                                  >
+                                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                    <span>{row.variants.length} variants</span>
+                                  </button>
+                                ) : hasVariants && column.key === 'condition' ? (
+                                  <span>{row.conditions.length} conditions</span>
+                                ) : (
+                                  renderCell(row, column)
+                                )}
+                              </td>
+                            ))}
+                          </tr>
+                          {hasVariants && expanded && (
+                            <tr className="inventory-variants-row">
+                              <td colSpan={columns.length}>
+                                <div className="inventory-variants-panel">
+                                  <table className="data inventory-variants-table report-variants-table">
+                                    <thead>
+                                      <tr>
+                                        {variantColumns.map((column) => (
+                                          <th key={column.key} className={column.align === 'right' ? 'num' : ''}>
+                                            {column.label}
+                                          </th>
+                                        ))}
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {row.variants.map((variant) => (
+                                        <tr key={variant.id} className={variant.status !== 'In Stock' ? 'is-low' : ''}>
+                                          {variantColumns.map((column) => (
+                                            <td key={column.key} className={column.align === 'right' ? 'num' : ''}>
+                                              {renderCell(variant, column)}
+                                            </td>
+                                          ))}
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {isInventoryReport && (
+                <div className="table-wrap report-print-table">
+                  <table className="data report-table">
+                    <thead>
+                      <tr>
+                        {columns.map((column) => (
+                          <th key={column.key} className={column.align === 'right' ? 'num' : ''}>
+                            {column.label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sortedRows.map((row, index) => (
+                        <tr key={row.id || `${row.reference || index}`}>
+                          {columns.map((column) => (
+                            <td key={column.key} className={column.align === 'right' ? 'num' : ''}>
+                              {renderCell(row, column)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
           )}
 
           <div className="report-meta">

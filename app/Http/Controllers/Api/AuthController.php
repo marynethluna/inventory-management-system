@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password as PasswordBroker;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -213,6 +214,30 @@ class AuthController extends Controller
         $this->logActivity($request, 'Updated own profile', 'User', (string) $user->id, $user->username);
 
         return response()->json(['message' => 'Profile updated.', 'user' => new UserResource($user)]);
+    }
+
+    public function updateAvatar(Request $request)
+    {
+        $request->validate([
+            'avatar' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        $user = $request->user();
+        $oldAvatarPath = $user->avatar_path;
+        $avatarPath = $request->file('avatar')->store('avatars', 'public');
+
+        $user->update(['avatar_path' => $avatarPath]);
+
+        if ($oldAvatarPath) {
+            Storage::disk('public')->delete($oldAvatarPath);
+        }
+
+        $this->logActivity($request, 'Changed profile picture', 'User', (string) $user->id, $user->username);
+
+        return response()->json([
+            'message' => 'Profile picture updated.',
+            'user' => new UserResource($user),
+        ]);
     }
 
     public function changePassword(Request $request)

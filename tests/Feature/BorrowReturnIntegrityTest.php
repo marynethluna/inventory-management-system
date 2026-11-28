@@ -36,7 +36,7 @@ class BorrowReturnIntegrityTest extends TestCase
         $this->actingAs($administrator, 'sanctum');
         $borrowResponse = $this->postJson('/api/borrows', [
             'borrowerName' => 'Test Borrower',
-            'borrowerIdNumber' => 'TEST-001',
+            'borrowerIdNumber' => 'FAC-0001',
             'itemId' => $item->id,
             'quantity' => 2,
             'expectedReturnDate' => now()->addWeek()->toDateString(),
