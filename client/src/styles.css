@@ -1733,6 +1733,20 @@ table.data .row-actions .icon-btn.danger:hover { background: var(--danger-soft);
 }
 .auth-done h3 { font-size: 16px; font-weight: 600; color: var(--text); }
 .auth-done .sub { margin-top: 0; max-width: 330px; }
+.pw-strength { margin-top: 12px; }
+.pw-strength-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.pw-strength-heading > span { color: var(--muted); }
+.pw-strength-heading > strong { font-weight: 600; }
+.pw-strength-weak .pw-strength-heading > strong { color: var(--danger); }
+.pw-strength-medium .pw-strength-heading > strong { color: var(--warning); }
+.pw-strength-strong .pw-strength-heading > strong { color: var(--success); }
+.pw-strength-empty .pw-strength-heading > strong { color: var(--muted); }
+.pw-strength-meter { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-top: 6px; }
+.pw-strength-meter > span { height: 4px; border-radius: 999px; background: var(--border-strong); }
+.pw-strength-weak .pw-strength-meter > .is-filled { background: var(--danger); }
+.pw-strength-medium .pw-strength-meter > .is-filled { background: var(--warning); }
+.pw-strength-strong .pw-strength-meter > .is-filled { background: var(--success); }
+.pw-strength-hint { margin-top: 7px; color: var(--muted); font-size: 11px; line-height: 1.45; }
 .pw-checklist {
   display: flex;
   flex-direction: column;
@@ -1744,6 +1758,7 @@ table.data .row-actions .icon-btn.danger:hover { background: var(--danger-soft);
   line-height: 1.5;
   list-style: none;
 }
+.pw-checklist-heading { margin-top: 3px; color: var(--muted); font-size: 11px; font-weight: 600; }
 .pw-checklist-item {
   display: flex;
   align-items: center;

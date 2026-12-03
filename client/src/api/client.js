@@ -1,17 +1,36 @@
+import { publishDataChange } from '../utils/dataSync';
+
 const BASE = import.meta.env.VITE_API_URL || '/api';
-const API_ORIGIN = new URL(BASE, window.location.origin).origin;
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const TOKEN_STORAGE_KEY = 'school-inventory-auth-token';
+const DATA_MUTATION_PREFIXES = [
+  '/items',
+  '/transactions',
+  '/borrows',
+  '/categories',
+  '/places',
+  '/reports',
+  '/users',
+  '/settings',
+  '/dashboard/notifications',
+  '/auth/profile',
+];
 
 /**
  * Authentication transport
  * ------------------------
- * First-party SPA authentication uses Laravel's HttpOnly session cookie.
- * In-memory bearer tokens remain available for stateless API clients.
+ * The sessionStorage token is scoped to this browser tab, keeping tab logins
+ * independent while allowing a reload in the same tab to retain its login.
  */
-let memoryToken = null;
+let memoryToken = window.sessionStorage.getItem(TOKEN_STORAGE_KEY);
 
 export function setMemoryToken(token) {
   memoryToken = token || null;
+  if (memoryToken) {
+    window.sessionStorage.setItem(TOKEN_STORAGE_KEY, memoryToken);
+  } else {
+    window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
 }
 
 export function getMemoryToken() {
@@ -23,31 +42,9 @@ export function setUnauthorizedHandler(handler) {
   unauthorizedHandler = handler;
 }
 
-function getXsrfToken() {
-  const cookie = document.cookie
-    .split(';')
-    .map((value) => value.trim())
-    .find((value) => value.startsWith('XSRF-TOKEN='));
-
-  return cookie ? decodeURIComponent(cookie.slice('XSRF-TOKEN='.length)) : null;
-}
-
-async function initializeCsrfProtection() {
-  const response = await fetch(new URL('/sanctum/csrf-cookie', API_ORIGIN), {
-    credentials: 'include',
-    headers: { Accept: 'application/json' },
-  });
-
-  if (!response.ok) {
-    throw new Error('Unable to initialize secure session protection.');
-  }
-
-  const token = getXsrfToken();
-  if (!token) {
-    throw new Error('The secure session token cookie was not set.');
-  }
-
-  return token;
+function isDataMutation(path, method) {
+  return !SAFE_METHODS.has(method)
+    && DATA_MUTATION_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
 
 async function request(path, { method = 'GET', body, params, signal } = {}) {
@@ -66,13 +63,10 @@ async function request(path, { method = 'GET', body, params, signal } = {}) {
     headers['Content-Type'] = 'application/json';
   }
   if (memoryToken) headers.Authorization = `Bearer ${memoryToken}`;
-  if (!SAFE_METHODS.has(requestMethod)) {
-    headers['X-XSRF-TOKEN'] = await initializeCsrfProtection();
-  }
 
   const response = await fetch(url.toString(), {
     method: requestMethod,
-    credentials: 'include',
+    credentials: 'omit',
     headers,
     body: body instanceof FormData ? body : (body ? JSON.stringify(body) : undefined),
     signal,
@@ -87,7 +81,7 @@ async function request(path, { method = 'GET', body, params, signal } = {}) {
 
   if (!response.ok) {
     if (response.status === 401) {
-      memoryToken = null;
+      setMemoryToken(null);
       if (unauthorizedHandler) unauthorizedHandler();
     }
     const error = new Error(data?.message || `Request failed with status ${response.status}.`);
@@ -95,6 +89,8 @@ async function request(path, { method = 'GET', body, params, signal } = {}) {
     error.details = data?.details || data?.errors;
     throw error;
   }
+
+  if (isDataMutation(path, requestMethod)) publishDataChange();
 
   return data;
 }

@@ -122,7 +122,7 @@ export default function ForgotPassword() {
 
     const nextErrors = {};
     if (passwordIssues(form.password).length) {
-      nextErrors.password = 'Password must meet all listed requirements.';
+      nextErrors.password = 'Password must be at least 8 characters.';
     }
     if (form.confirmPassword !== form.password) {
       nextErrors.confirmPassword = 'The passwords do not match.';

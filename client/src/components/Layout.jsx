@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import api from '../api/client';
+import { useDataSync } from '../utils/dataSync';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 
@@ -51,6 +52,8 @@ export function Layout() {
       /* non-critical */
     }
   }, []);
+
+  useDataSync(loadNotifications);
 
   const markNotificationRead = useCallback(async (type, id) => {
     const collectionByType = {

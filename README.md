@@ -6,7 +6,7 @@ A full-stack **School & Computer Laboratory Inventory Management System** built 
 
 ## Features
 
-- **Role-Based Access Control (RBAC):** `Administrator`, `Inventory Staff`, and `Viewer` permissions enforced via Laravel Gates. The first-party React SPA uses Sanctum session cookies; bearer tokens remain available to stateless API clients.
+- **Role-Based Access Control (RBAC):** `Administrator`, `Inventory Staff`, and `Viewer` permissions enforced via Laravel Gates. Each browser tab uses its own Sanctum bearer token, while application data changes synchronize across open tabs without sharing authentication state.
 - **Inventory Management:** Full CRUD for equipment and school supplies, sequential item codes (`INV-0001`), low-stock/out-of-stock alerts, archiving, and restoration.
 - **Stock Transactions:** Atomic `Stock In`, `Stock Out`, and `Adjustment` tracking with automatic balance calculation (`TXN-00001`). Consumables such as paper, markers, and ink stay in inventory and are issued through `Stock Out`.
 - **Borrowing & Returns:** Track borrowable equipment (`BRW-0001`), expected return dates, overdue monitoring, and one-click return processing. Consumables are excluded from borrowing and return options.
@@ -83,7 +83,7 @@ Open your browser and go to:
 
 There are no committed default Administrator credentials. Sign in using the username/email and password configured in `.env` before running the initial database seeder.
 
-New or changed passwords must be at least 8 characters and include at least one uppercase letter, one lowercase letter, one number, and one punctuation or symbol character.
+New or changed passwords must be at least 8 characters. Uppercase and lowercase letters, numbers, and symbols are optional; the live strength indicator encourages variety without making it mandatory.
 
 If upgrading a database created by an earlier release, change the existing Administrator password immediately. Running the seeder does not replace an Administrator account that already exists.
 
@@ -97,7 +97,7 @@ The inventory application adapts this flow for its existing Laravel + React acco
 2. Enter the email address on your account and select **Send reset code**.
 3. If an account matches, a 6-digit code and a one-click reset link are sent to that email. The page shows a masked address; the response does not confirm whether the account exists.
 4. Enter the code and select **Verify code**. If the email is missing, check your spam folder. **Resend code** becomes available after 60 seconds.
-5. Choose and confirm a new password. It must meet the password checklist and differ from your current password. A reset link in the email skips directly to this step.
+5. Choose and confirm a new password of at least 8 characters. It must differ from your current password. A live indicator shows its strength based on length and optional character variety. A reset link in the email skips directly to this step.
 6. After success, sign in with the new password. Existing sessions and API tokens are revoked; you will be signed out on all devices.
 
 Codes and links expire after 15 minutes. A reset link or code can complete a reset only once.
@@ -132,7 +132,7 @@ The matching controller and flow logic are in `app/Http/Controllers/Api/AuthCont
 - Unknown and deactivated accounts receive the same generic answer, preventing account discovery. The displayed masked destination is derived from the submitted address.
 - Only SHA-256 hashes of the code and link token are stored. A new request cancels older unused requests; valid credentials are claimed in a database transaction so concurrent requests cannot both reset the password.
 - Each request expires after 15 minutes. Five incorrect code entries lock it; new requests are limited to 3 per account per 15 minutes and one per 60 seconds.
-- Password requirements are checked before code consumption, and the new password cannot match the current one. The browser checklist is backed by server-side validation.
+- The 8-character minimum is checked before code consumption, and the new password cannot match the current one. The browser strength indicator is informational; the server enforces the minimum without requiring specific character types.
 - On reset, the password is hashed using the configured bcrypt hasher (the repository's example sets `BCRYPT_ROUNDS=12`), the remember token is rotated, database-backed sessions are removed, Sanctum tokens are revoked, and a password-changed email is sent.
 - The default session configuration is `SESSION_DRIVER=database`. Keep database-backed sessions enabled for immediate all-device session revocation; Sanctum tokens are revoked regardless.
 - The configured Laravel mailer delivers email. With `MAIL_MAILER=log` outside production, the page displays the code in a **Demo code** box so the flow can be exercised without an email provider. The demo code is never returned in production. Configure a real Laravel mailer for delivery to real inboxes; delivery does not use a custom webhook.
@@ -152,6 +152,7 @@ The matching controller and flow logic are in `app/Http/Controllers/Api/AuthCont
 - [ ] Submit a wrong code five times; confirm the attempts-left messages and lockout.
 - [ ] Use an expired link and then reuse a successful code or link; each must be rejected.
 - [ ] Try the current password as the new password; confirm the code remains usable.
+- [ ] Confirm an 8-character password with no uppercase letters, numbers, or symbols is accepted, while a password shorter than 8 characters is rejected.
 - [ ] Request a reset for an unknown email; confirm the generic response and no email/reset record.
 - [ ] With non-production `MAIL_MAILER=log`, confirm the Demo code appears. With a configured real mailer, confirm email delivery and that no demo code is returned; verify production never displays it.
 

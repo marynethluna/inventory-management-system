@@ -71,13 +71,13 @@ class DatabaseSeederTest extends TestCase
         $this->assertDatabaseCount('users', 0);
     }
 
-    public function test_seeder_rejects_an_initial_administrator_password_that_fails_the_password_policy(): void
+    public function test_seeder_rejects_an_initial_administrator_password_shorter_than_eight_characters(): void
     {
-        $this->configureInitialAdministrator('weakpassword1');
+        $this->configureInitialAdministrator('short');
 
         try {
             $this->seed(DatabaseSeeder::class);
-            $this->fail('The seeder should reject an insecure Administrator password.');
+            $this->fail('The seeder should reject an Administrator password shorter than eight characters.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('password', $exception->errors());
         }

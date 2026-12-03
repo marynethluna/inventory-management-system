@@ -20,6 +20,7 @@ import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ItemSelect } from '../components/ItemSelect';
 import { addDaysISO, formatDateTime, formatNumber, nowLocalISO, todayISO } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 import { can } from '../utils/permissions';
 
 const LIMIT = 12;
@@ -216,6 +217,7 @@ export default function Borrowing() {
 
   const canManageBorrows = can(user?.role, 'borrows:create');
   const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
+  useDataSync(refresh);
 
   useEffect(() => {
     const requestedStatus = searchParams.get('status');

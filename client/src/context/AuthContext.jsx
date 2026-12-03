@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api, { setMemoryToken, setUnauthorizedHandler } from '../api/client';
+import { useDataSync } from '../utils/dataSync';
 import { can } from '../utils/permissions';
 
 const AuthContext = createContext(null);
@@ -33,6 +34,8 @@ export function AuthProvider({ children }) {
       setUser(null);
     });
   }, []);
+
+  useDataSync(refresh);
 
   const login = useCallback(async (username, password) => {
     const data = await api.post('/auth/login', { username, password });

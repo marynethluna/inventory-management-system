@@ -22,6 +22,7 @@ import { useToast } from '../context/ToastContext';
 import { PageHeader, SectionCard } from '../components/common';
 import { PasswordStrength, passwordIssues } from '../components/PasswordRules';
 import { formatNumber } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 
 const TABS = [
   { id: 'password', label: 'Password', icon: KeyRound },
@@ -74,6 +75,8 @@ export default function Settings() {
     }
   }, [toast]);
 
+  useDataSync(loadSettings);
+
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
@@ -83,7 +86,7 @@ export default function Settings() {
     setPasswordError('');
     if (!passwords.current) return setPasswordError('Enter your current password.');
     const issues = passwordIssues(passwords.next);
-    if (issues.length) return setPasswordError('Your new password must meet all listed requirements.');
+    if (issues.length) return setPasswordError('Your new password must be at least 8 characters.');
     if (passwords.next !== passwords.confirm) return setPasswordError('The new passwords do not match.');
 
     setPasswordSaving(true);
@@ -92,7 +95,7 @@ export default function Settings() {
         currentPassword: passwords.current,
         password: passwords.next,
       });
-      // Cookie sessions stay authenticated; stateless API clients receive a replacement token.
+      // Replaced tokens keep this tab signed in after password changes revoke older tokens.
       if (result.token) setMemoryToken(result.token);
       setPasswords({ current: '', next: '', confirm: '' });
       toast.success('Password updated. Other sessions were signed out.');

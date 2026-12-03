@@ -23,24 +23,41 @@ class AuthenticationSecurityTest extends TestCase
         $this->call('GET', '/api/items')->assertUnauthorized();
     }
 
-    public function test_first_party_login_authenticates_following_requests_with_a_session(): void
+    public function test_web_session_does_not_authenticate_api_requests(): void
     {
-        $user = $this->createUser('cookie-session-user');
+        $user = $this->createUser('web-session-user');
 
-        $this->withHeader('Origin', 'http://localhost:5173')
+        $this->actingAs($user, 'web')
+            ->getJson('/api/auth/me')
+            ->assertUnauthorized();
+    }
+
+    public function test_first_party_login_returns_a_token_scoped_to_the_current_tab(): void
+    {
+        $user = $this->createUser('tab-session-user');
+
+        $response = $this->withHeader('Origin', 'http://localhost:5173')
             ->postJson('/api/auth/login', [
                 'username' => $user->username,
                 'password' => 'current-password',
             ])
             ->assertOk()
-            ->assertJsonMissingPath('token')
+            ->assertJsonStructure(['token'])
+            ->assertJsonPath('user.id', (string) $user->id);
+
+        $token = $response->json('token');
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Origin', 'http://localhost:5173')
+            ->withToken($token)
+            ->getJson('/api/auth/me')
+            ->assertOk()
             ->assertJsonPath('user.id', (string) $user->id);
 
         $this->app['auth']->forgetGuards();
         $this->withHeader('Origin', 'http://localhost:5173')
+            ->withHeader('Authorization', '')
             ->getJson('/api/auth/me')
-            ->assertOk()
-            ->assertJsonPath('user.id', (string) $user->id);
+            ->assertUnauthorized();
     }
 
     public function test_stateless_login_returns_a_bearer_token_for_api_clients(): void
@@ -63,26 +80,96 @@ class AuthenticationSecurityTest extends TestCase
         $this->postJson('/api/auth/signup')->assertNotFound();
     }
 
-    public function test_first_party_logout_invalidates_the_session(): void
+    public function test_logging_out_one_tab_does_not_revoke_other_role_tokens(): void
     {
-        $user = $this->createUser('cookie-logout-user');
+        $users = [
+            'Administrator' => $this->createUser('tab-admin-user', 'Administrator'),
+            'Inventory Staff' => $this->createUser('tab-staff-user', 'Inventory Staff'),
+            'Viewer' => $this->createUser('tab-viewer-user', 'Viewer'),
+        ];
+        $tokens = [];
 
-        $this->withHeader('Origin', 'http://localhost:5173')
+        foreach ($users as $role => $user) {
+            $response = $this->withHeader('Origin', 'http://localhost:5173')
+                ->postJson('/api/auth/login', [
+                    'username' => $user->username,
+                    'password' => 'current-password',
+                ])
+                ->assertOk()
+                ->assertJsonStructure(['token']);
+
+            $tokens[$role] = $response->json('token');
+        }
+
+        $this->withToken($tokens['Administrator'])
+            ->postJson('/api/auth/logout')
+            ->assertOk();
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($tokens['Administrator'])
+            ->getJson('/api/auth/me')
+            ->assertUnauthorized();
+
+        foreach (['Inventory Staff', 'Viewer'] as $role) {
+            $this->app['auth']->forgetGuards();
+            $this->withToken($tokens[$role])
+                ->getJson('/api/auth/me')
+                ->assertOk()
+                ->assertJsonPath('user.id', (string) $users[$role]->id);
+        }
+    }
+
+    public function test_deactivated_user_token_cannot_access_the_api(): void
+    {
+        $user = $this->createUser('deactivated-token-user');
+        $login = $this->postJson('/api/auth/login', [
+            'username' => $user->username,
+            'password' => 'current-password',
+        ])->assertOk();
+        $token = $login->json('token');
+
+        $user->update(['is_active' => false]);
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)
+            ->getJson('/api/auth/me')
+            ->assertUnauthorized();
+    }
+
+    public function test_first_party_password_change_returns_a_replacement_tab_token(): void
+    {
+        $user = $this->createUser('cookie-password-user');
+        $newPassword = 'ReplacementPassword1!';
+        $login = $this->withHeader('Origin', 'http://localhost:5173')
             ->postJson('/api/auth/login', [
                 'username' => $user->username,
                 'password' => 'current-password',
             ])
             ->assertOk();
+        $oldToken = $login->json('token');
 
+        $response = $this->withHeader('Origin', 'http://localhost:5173')
+            ->withToken($oldToken)
+            ->postJson('/api/auth/change-password', [
+                'currentPassword' => 'current-password',
+                'password' => $newPassword,
+            ])
+            ->assertOk()
+            ->assertJsonStructure(['token']);
+        $newToken = $response->json('token');
+
+        $this->assertTrue(Hash::check($newPassword, $user->fresh()->password));
         $this->app['auth']->forgetGuards();
         $this->withHeader('Origin', 'http://localhost:5173')
-            ->postJson('/api/auth/logout')
-            ->assertOk();
-
-        $this->app['auth']->forgetGuards();
-        $this->withHeader('Origin', 'http://localhost:5173')
+            ->withToken($oldToken)
             ->getJson('/api/auth/me')
             ->assertUnauthorized();
+        $this->app['auth']->forgetGuards();
+        $this->withHeader('Origin', 'http://localhost:5173')
+            ->withToken($newToken)
+            ->getJson('/api/auth/me')
+            ->assertOk()
+            ->assertJsonPath('user.id', (string) $user->id);
     }
 
     public function test_bearer_logout_revokes_the_current_token(): void
@@ -98,56 +185,6 @@ class AuthenticationSecurityTest extends TestCase
         $this->withToken($token)
             ->getJson('/api/auth/me')
             ->assertUnauthorized();
-    }
-
-    public function test_deactivated_user_session_cannot_access_the_api(): void
-    {
-        $user = $this->createUser('deactivated-cookie-user');
-
-        $this->withHeader('Origin', 'http://localhost:5173')
-            ->postJson('/api/auth/login', [
-                'username' => $user->username,
-                'password' => 'current-password',
-            ])
-            ->assertOk();
-
-        $this->app['auth']->forgetGuards();
-        $user->update(['is_active' => false]);
-
-        $this->app['auth']->forgetGuards();
-        $this->withHeader('Origin', 'http://localhost:5173')
-            ->getJson('/api/auth/me')
-            ->assertUnauthorized();
-    }
-
-    public function test_session_password_change_keeps_the_current_session_authenticated(): void
-    {
-        $user = $this->createUser('cookie-password-user');
-        $newPassword = 'ReplacementPassword1!';
-
-        $this->withHeader('Origin', 'http://localhost:5173')
-            ->postJson('/api/auth/login', [
-                'username' => $user->username,
-                'password' => 'current-password',
-            ])
-            ->assertOk();
-
-        $this->app['auth']->forgetGuards();
-        $this->withHeader('Origin', 'http://localhost:5173')
-            ->postJson('/api/auth/change-password', [
-                'currentPassword' => 'current-password',
-                'password' => $newPassword,
-            ])
-            ->assertOk()
-            ->assertJsonMissingPath('token');
-
-        $this->assertTrue(Hash::check($newPassword, $user->fresh()->password));
-
-        $this->app['auth']->forgetGuards();
-        $this->withHeader('Origin', 'http://localhost:5173')
-            ->getJson('/api/auth/me')
-            ->assertOk()
-            ->assertJsonPath('user.id', (string) $user->id);
     }
 
     public function test_viewer_cannot_create_inventory_items(): void

@@ -4,6 +4,7 @@ import api from '../api/client';
 import { useToast } from '../context/ToastContext';
 import { PageHeader, StatCard, EmptyState, LoadingState, Pagination, SectionCard, RoleBadge } from '../components/common';
 import { exportCSV, formatDate, formatDateTime, relativeTime } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 
 const LIMIT = 20;
 
@@ -23,6 +24,8 @@ export default function ActivityLogs() {
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const latestRequest = useRef(0);
+
+  useDataSync(() => setReloadKey((key) => key + 1));
 
   useEffect(() => {
     const requestId = ++latestRequest.current;

@@ -15,6 +15,7 @@ import { EmptyState, PageHeader, SectionCard, StatusBadge } from '../components/
 import { TransactionTypeBadge } from '../components/badges';
 import { ChartCard } from '../components/ChartCard';
 import { formatDate, formatDateTime, formatNumber } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 import { can } from '../utils/permissions';
 
 export default function Dashboard() {
@@ -36,6 +37,8 @@ export default function Dashboard() {
       setRefreshing(false);
     }
   }, []);
+
+  useDataSync(load);
 
   useEffect(() => {
     load();

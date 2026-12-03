@@ -17,6 +17,7 @@ import { EmptyState, LoadingState, PageHeader, Pagination, SectionCard } from '.
 import { TransactionTypeBadge } from '../components/badges';
 import { EditStockModal } from '../components/EditStockModal';
 import { formatDate, formatNumber } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 import { can } from '../utils/permissions';
 
 const LIMIT = 12;
@@ -91,6 +92,7 @@ export default function Transactions() {
 
   const summary = data?.summary || {};
   const refresh = () => setReloadKey((key) => key + 1);
+  useDataSync(refresh);
 
   const applyFilter = (nextType) => {
     setTypeFilter(nextType);

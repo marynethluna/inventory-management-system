@@ -3,7 +3,6 @@
 namespace App\Providers;
 
 use App\Models\User;
-use Closure;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -18,14 +17,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        Password::defaults(static fn (): Password => Password::min(8)
-            ->mixedCase()
-            ->numbers()
-            ->rules(static function (string $attribute, mixed $value, Closure $fail): void {
-                if (is_string($value) && preg_match('/[\p{P}\p{S}]/u', $value) !== 1) {
-                    $fail('The password must include at least one special character.');
-                }
-            }));
+        Password::defaults(static fn (): Password => Password::min(8));
 
         RateLimiter::for('auth-login', function (Request $request): array {
             $identifier = Str::lower(trim((string) $request->input('username', '')));

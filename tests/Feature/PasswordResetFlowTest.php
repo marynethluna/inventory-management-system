@@ -121,7 +121,18 @@ class PasswordResetFlowTest extends TestCase
         $this->assertSame(0, $resetRequest->fresh()->attempts);
         $this->assertNull($resetRequest->fresh()->used_at);
 
-        $newPassword = 'RecoveredPassword1!';
+        $this->postJson('/api/auth/reset', [
+            'login' => $user->email,
+            'code' => $notification->code,
+            'password' => 'short',
+            'confirm_password' => 'short',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['password']);
+
+        $this->assertSame(0, $resetRequest->fresh()->attempts);
+        $this->assertNull($resetRequest->fresh()->used_at);
+
+        $newPassword = '12345678';
         $this->postJson('/api/auth/reset', [
             'login' => $user->email,
             'code' => $notification->code,
@@ -197,7 +208,7 @@ class PasswordResetFlowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('message', 'Code verified.');
 
-        $newPassword = 'LinkResetPassword1!';
+        $newPassword = 'password';
         $this->postJson('/api/auth/reset', [
             'token' => $linkParameters['token'],
             'password' => $newPassword,

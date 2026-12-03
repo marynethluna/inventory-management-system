@@ -7,6 +7,7 @@ import { PageHeader, StatCard, EmptyState, LoadingState, SectionCard } from '../
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatNumber } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 import { can } from '../utils/permissions';
 
 /** Suggested groupings — staff can type any value, these just keep lists tidy. */
@@ -147,6 +148,8 @@ export default function Places() {
       setLoading(false);
     }
   }, []);
+
+  useDataSync(load);
 
   useEffect(() => {
     load();

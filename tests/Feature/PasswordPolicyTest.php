@@ -12,20 +12,15 @@ class PasswordPolicyTest extends TestCase
 {
     use RefreshDatabase;
 
-    public static function passwordsMissingRequirements(): array
+    public static function passwordsBelowMinimumLength(): array
     {
         return [
-            'minimum length' => ['Ab1!xyz'],
-            'uppercase letter' => ['password1!'],
-            'lowercase letter' => ['PASSWORD1!'],
-            'number' => ['Password!'],
-            'special character' => ['Password1'],
-            'space is not a special character' => ['Abcdefg1 '],
+            'seven characters' => ['1234567'],
         ];
     }
 
-    #[DataProvider('passwordsMissingRequirements')]
-    public function test_administrator_account_creation_rejects_passwords_missing_each_requirement(string $password): void
+    #[DataProvider('passwordsBelowMinimumLength')]
+    public function test_administrator_account_creation_rejects_passwords_shorter_than_eight_characters(string $password): void
     {
         $admin = $this->createUser('password-policy-create-admin', 'Administrator');
 
@@ -45,7 +40,7 @@ class PasswordPolicyTest extends TestCase
 
     public function test_administrator_account_creation_hashes_a_valid_password(): void
     {
-        $password = 'SecurePassword1!';
+        $password = '12345678';
         $admin = $this->createUser('password-policy-valid-admin', 'Administrator');
 
         $this->actingAs($admin, 'sanctum')
@@ -64,7 +59,7 @@ class PasswordPolicyTest extends TestCase
         $this->assertTrue(Hash::check($password, $user->password));
     }
 
-    public function test_password_change_rejects_a_password_missing_an_uppercase_letter(): void
+    public function test_password_change_rejects_passwords_shorter_than_eight_characters(): void
     {
         $user = $this->createUser('password-change-policy');
         $token = $user->createToken('test-session')->plainTextToken;
@@ -72,7 +67,7 @@ class PasswordPolicyTest extends TestCase
         $this->withToken($token)
             ->postJson('/api/auth/change-password', [
                 'currentPassword' => 'current-password',
-                'password' => 'password1!',
+                'password' => 'short',
             ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['password']);
@@ -80,13 +75,28 @@ class PasswordPolicyTest extends TestCase
         $this->assertTrue(Hash::check('current-password', $user->fresh()->password));
     }
 
-    public function test_administrator_cannot_reset_an_account_to_a_weak_password(): void
+    public function test_password_change_accepts_an_eight_character_password_without_character_class_requirements(): void
+    {
+        $user = $this->createUser('password-change-minimum');
+        $token = $user->createToken('test-session')->plainTextToken;
+
+        $this->withToken($token)
+            ->postJson('/api/auth/change-password', [
+                'currentPassword' => 'current-password',
+                'password' => '12345678',
+            ])
+            ->assertOk();
+
+        $this->assertTrue(Hash::check('12345678', $user->fresh()->password));
+    }
+
+    public function test_administrator_cannot_reset_an_account_to_a_password_shorter_than_eight_characters(): void
     {
         $admin = $this->createUser('password-reset-policy-admin', 'Administrator');
         $target = $this->createUser('password-reset-policy-target');
 
         $this->actingAs($admin, 'sanctum')
-            ->postJson("/api/users/{$target->id}/reset-password", ['password' => 'Password1'])
+            ->postJson("/api/users/{$target->id}/reset-password", ['password' => 'short'])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['password']);
 

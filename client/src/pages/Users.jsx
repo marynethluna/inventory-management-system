@@ -18,6 +18,7 @@ import api from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { PageHeader, StatCard, EmptyState, LoadingState, Pagination, SectionCard, RoleBadge } from '../components/common';
+import { useDataSync } from '../utils/dataSync';
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatDate, formatDateTime, formatNumber } from '../utils/format';
@@ -42,6 +43,31 @@ const MATRIX = [
   { permission: 'Archive inventory items', admin: true, staff: false, viewer: false },
   { permission: 'Manage system settings', admin: true, staff: false, viewer: false },
 ];
+
+function UserAvatar({ user }) {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [user.avatarUrl]);
+
+  const className = `avatar ${user.isActive ? '' : 'dark'}`;
+  const style = { width: 30, height: 30, fontSize: 11 };
+
+  if (user.avatarUrl && !imageFailed) {
+    return (
+      <img
+        className={`${className} avatar-image`}
+        style={style}
+        src={user.avatarUrl}
+        alt=""
+        onError={() => setImageFailed(true)}
+      />
+    );
+  }
+
+  return <span className={className} style={style} aria-hidden="true">{user.initials}</span>;
+}
 
 function UserModal({ open, onClose, user, onSaved }) {
   const [form, setForm] = useState({ name: '', username: '', email: '', role: 'Viewer', password: '', confirm: '' });
@@ -77,7 +103,7 @@ function UserModal({ open, onClose, user, onSaved }) {
     if (!user) {
       if (!/^[a-zA-Z0-9._-]{3,30}$/.test(form.username.trim())) next.username = 'Use 3–30 letters, numbers, dots, dashes or underscores.';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) next.email = 'Enter a valid email address.';
-      if (passwordIssues(form.password).length) next.password = 'Password must meet all listed requirements.';
+      if (passwordIssues(form.password).length) next.password = 'Password must be at least 8 characters.';
       if (form.confirm !== form.password) next.confirm = 'Passwords do not match.';
     }
     if (form.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) next.email = 'Enter a valid email address.';
@@ -204,7 +230,7 @@ function ResetPasswordModal({ open, onClose, user, onSaved }) {
   const submit = async (event) => {
     event.preventDefault();
     setError('');
-    if (passwordIssues(form.password).length) return setError('Password must meet all listed requirements.');
+    if (passwordIssues(form.password).length) return setError('Password must be at least 8 characters.');
     if (form.password !== form.confirm) return setError('Passwords do not match.');
     setSaving(true);
     try {
@@ -296,6 +322,7 @@ export default function Users() {
   const total = data?.total || 0;
   const activeCount = data?.activeCount ?? (data?.users?.filter((entry) => entry.isActive).length || 0);
   const refresh = () => setReloadKey((key) => key + 1);
+  useDataSync(refresh);
 
   const handleToggle = async () => {
     if (!toggleTarget) return;
@@ -410,7 +437,7 @@ export default function Users() {
                     <tr key={entry.id}>
                       <td>
                         <div className="row" style={{ gap: 9, flexWrap: 'nowrap' }}>
-                          <span className={`avatar ${entry.isActive ? '' : 'dark'}`} style={{ width: 30, height: 30, fontSize: 11 }}>{entry.initials}</span>
+                          <UserAvatar user={entry} />
                           <div style={{ minWidth: 0 }}>
                             <div className="cell-main">{entry.name} {isSelf && <span className="tiny muted">(you)</span>}</div>
                             <div className="cell-sub">{entry.email || 'No email provided'}</div>

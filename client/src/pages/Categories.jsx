@@ -7,6 +7,7 @@ import { PageHeader, StatCard, EmptyState, LoadingState, SectionCard } from '../
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatNumber } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 
 function CategoryModal({ open, onClose, category, onSaved }) {
   const [form, setForm] = useState({ name: '', description: '' });
@@ -93,6 +94,8 @@ export default function Categories() {
       setLoading(false);
     }
   }, []);
+
+  useDataSync(load);
 
   useEffect(() => {
     load();

@@ -28,6 +28,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EditStockModal } from '../components/EditStockModal';
 import { CONDITIONS, UNITS } from '../utils/constants';
 import { formatDate, formatNumber } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 import { can } from '../utils/permissions';
 
 const LIMIT = 12;
@@ -290,7 +291,7 @@ export default function Inventory() {
   useEffect(() => {
     api.get('/categories').then((result) => setCategories(result.categories)).catch(() => setCategories([]));
     api.get('/places').then((result) => setPlaces(result.places)).catch(() => setPlaces([]));
-  }, []);
+  }, [reloadKey]);
 
   useEffect(() => {
     let active = true;
@@ -305,7 +306,7 @@ export default function Inventory() {
         if (active) setReferenceListsLoading(false);
       });
     return () => { active = false; };
-  }, [toast]);
+  }, [toast, reloadKey]);
 
   useEffect(() => {
     let active = true;
@@ -343,6 +344,7 @@ export default function Inventory() {
   const countAll = Object.values(statusCounts).reduce((sum, value) => sum + value, 0);
 
   const refresh = () => setReloadKey((key) => key + 1);
+  useDataSync(refresh);
 
   const updateFilter = (field, value) => {
     setFilters((current) => ({ ...current, [field]: value }));

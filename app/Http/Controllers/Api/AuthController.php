@@ -10,7 +10,6 @@ use App\Services\PasswordResetService;
 use App\Traits\LogsActivity;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -63,18 +62,15 @@ class AuthController extends Controller
         }
 
         $user->update(['last_login_at' => now()]);
-        $token = $this->authenticate($request, $user);
+        $token = $this->authenticate($user);
 
         $this->logActivity($request, 'Logged in', 'User', (string) $user->id, $user->username, "Signed in as {$user->role}");
 
         $response = [
             'message' => 'Welcome back, '.explode(' ', $user->name)[0].'.',
             'user' => new UserResource($user),
+            'token' => $token,
         ];
-
-        if ($token !== null) {
-            $response['token'] = $token;
-        }
 
         return response()->json($response);
     }
@@ -156,12 +152,6 @@ class AuthController extends Controller
             'Password reset through email code or link',
         );
 
-        if ($request->hasSession() && Auth::guard('web')->id() === $user->id) {
-            Auth::guard('web')->logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
-        }
-
         return response()->json([
             'message' => 'Your password has been reset. Log in with your new password.',
             'redirect' => '/login',
@@ -180,10 +170,6 @@ class AuthController extends Controller
         $accessToken = $request->user()->currentAccessToken();
         if ($accessToken instanceof PersonalAccessToken) {
             $accessToken->delete();
-        } elseif ($request->hasSession() && Auth::guard('web')->check()) {
-            Auth::guard('web')->logout();
-            $request->session()->invalidate();
-            $request->session()->regenerateToken();
         }
 
         return response()->json(['message' => 'You have been logged out.']);
@@ -257,10 +243,6 @@ class AuthController extends Controller
                 : null;
         });
 
-        if (! $usesBearerToken && $request->hasSession()) {
-            $request->session()->regenerate();
-        }
-
         $response = [
             'message' => 'Password updated successfully.',
         ];
@@ -272,15 +254,8 @@ class AuthController extends Controller
         return response()->json($response);
     }
 
-    private function authenticate(Request $request, User $user): ?string
+    private function authenticate(User $user): string
     {
-        if ($request->attributes->get('sanctum') === true) {
-            Auth::guard('web')->login($user);
-            $request->session()->regenerate();
-
-            return null;
-        }
-
         return $user->createToken('spa-token')->plainTextToken;
     }
 }

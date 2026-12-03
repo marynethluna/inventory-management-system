@@ -25,6 +25,7 @@ import { EmptyState, LoadingState, SectionCard, StatusBadge } from '../component
 import { BorrowStatusBadge, TransactionTypeBadge } from '../components/badges';
 import { REPORT_TYPES } from '../utils/constants';
 import { exportCSV, exportPDF, formatDate, formatDateTime, formatNumber, todayISO } from '../utils/format';
+import { useDataSync } from '../utils/dataSync';
 import { can } from '../utils/permissions';
 
 const TYPE_ICONS = {
@@ -178,6 +179,7 @@ export default function Reports() {
   const [categories, setCategories] = useState([]);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     setSortBy('');
@@ -189,7 +191,7 @@ export default function Reports() {
       .get('/categories')
       .then((result) => setCategories(result.categories))
       .catch(() => setCategories([]));
-  }, []);
+  }, [reloadKey]);
 
   // /reports?type=low deep links from the dashboard.
   useEffect(() => {
@@ -215,7 +217,9 @@ export default function Reports() {
   useEffect(() => {
     const timer = setTimeout(load, 200);
     return () => clearTimeout(timer);
-  }, [load]);
+  }, [load, reloadKey]);
+
+  useDataSync(() => setReloadKey((key) => key + 1));
 
   const activeType = availableReportTypes.find((entry) => entry.value === type);
   const rows = data?.rows || [];

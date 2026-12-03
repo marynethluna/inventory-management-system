@@ -3,7 +3,6 @@
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
-use Laravel\Sanctum\Sanctum;
 
 return [
 
@@ -12,29 +11,12 @@ return [
     | Stateful Domains
     |--------------------------------------------------------------------------
     |
-    | Requests from the following domains / hosts will receive stateful API
-    | authentication cookies. Typically, these should include your local
-    | and production domains which access your API via a frontend SPA.
+    | This application authenticates API requests with tab-scoped bearer
+    | tokens, not Sanctum's stateful SPA session cookies.
     |
     */
 
-    'stateful' => array_values(array_unique(array_filter(array_map(
-        'trim',
-        array_merge(
-            explode(',', (string) env('SANCTUM_STATEFUL_DOMAINS', '')),
-            [
-                'localhost',
-                'localhost:3000',
-                'localhost:5173',
-                'localhost:8000',
-                '127.0.0.1',
-                '127.0.0.1:5173',
-                '127.0.0.1:8000',
-                '::1',
-                Sanctum::currentApplicationUrlWithPort(),
-            ],
-        ),
-    )))),
+    'stateful' => [],
 
     /*
     |--------------------------------------------------------------------------
@@ -48,16 +30,15 @@ return [
     |
     */
 
-    'guard' => ['web'],
+    'guard' => [],
 
     /*
     |--------------------------------------------------------------------------
     | Expiration Minutes
     |--------------------------------------------------------------------------
     |
-    | This value controls the number of minutes until an issued token will be
-    | considered expired. This will override any values set in the token's
-    | "expires_at" attribute, but first-party sessions are not affected.
+    | This value controls the number of minutes until an issued bearer token
+    | will be considered expired. This overrides its "expires_at" attribute.
     |
     */
 
