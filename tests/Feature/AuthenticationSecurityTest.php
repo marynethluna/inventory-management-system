@@ -58,23 +58,9 @@ class AuthenticationSecurityTest extends TestCase
             ->assertOk();
     }
 
-    public function test_first_party_signup_authenticates_the_new_account_with_a_session(): void
+    public function test_public_signup_endpoint_is_not_available(): void
     {
-        $this->withHeader('Origin', 'http://localhost:5173')
-            ->postJson('/api/auth/signup', [
-                'name' => 'Cookie Session User',
-                'email' => 'cookie-session@example.com',
-                'password' => 'SecurePassword1!',
-                'confirmPassword' => 'SecurePassword1!',
-            ])
-            ->assertCreated()
-            ->assertJsonMissingPath('token');
-
-        $this->app['auth']->forgetGuards();
-        $this->withHeader('Origin', 'http://localhost:5173')
-            ->getJson('/api/auth/me')
-            ->assertOk()
-            ->assertJsonPath('user.email', 'cookie-session@example.com');
+        $this->postJson('/api/auth/signup')->assertNotFound();
     }
 
     public function test_first_party_logout_invalidates_the_session(): void

@@ -25,28 +25,39 @@ class PasswordPolicyTest extends TestCase
     }
 
     #[DataProvider('passwordsMissingRequirements')]
-    public function test_signup_rejects_passwords_missing_each_requirement(string $password): void
+    public function test_administrator_account_creation_rejects_passwords_missing_each_requirement(string $password): void
     {
-        $this->postJson('/api/auth/signup', [
-            'name' => 'Password Test',
-            'email' => 'password-test@example.com',
-            'password' => $password,
-            'confirmPassword' => $password,
-        ])
+        $admin = $this->createUser('password-policy-create-admin', 'Administrator');
+
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/users', [
+                'name' => 'Password Test',
+                'username' => 'password-test-user',
+                'email' => 'password-test@example.com',
+                'role' => 'Viewer',
+                'password' => $password,
+            ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['password']);
+
+        $this->assertDatabaseMissing('users', ['username' => 'password-test-user']);
     }
 
-    public function test_signup_accepts_a_confirmed_password_meeting_every_requirement(): void
+    public function test_administrator_account_creation_hashes_a_valid_password(): void
     {
         $password = 'SecurePassword1!';
+        $admin = $this->createUser('password-policy-valid-admin', 'Administrator');
 
-        $this->postJson('/api/auth/signup', [
-            'name' => 'Password Test',
-            'email' => 'password-test@example.com',
-            'password' => $password,
-            'confirmPassword' => $password,
-        ])->assertCreated();
+        $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/users', [
+                'name' => 'Password Test',
+                'username' => 'password-test-user',
+                'email' => 'password-test@example.com',
+                'role' => 'Inventory Staff',
+                'password' => $password,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('user.role', 'Inventory Staff');
 
         $user = User::where('email', 'password-test@example.com')->firstOrFail();
 
@@ -67,23 +78,6 @@ class PasswordPolicyTest extends TestCase
             ->assertJsonValidationErrors(['password']);
 
         $this->assertTrue(Hash::check('current-password', $user->fresh()->password));
-    }
-
-    public function test_administrator_cannot_create_an_account_with_a_weak_password(): void
-    {
-        $admin = $this->createUser('password-policy-admin', 'Administrator');
-
-        $this->actingAs($admin, 'sanctum')
-            ->postJson('/api/users', [
-                'name' => 'New Account',
-                'username' => 'new-account',
-                'role' => 'Viewer',
-                'password' => 'Password1',
-            ])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['password']);
-
-        $this->assertDatabaseMissing('users', ['username' => 'new-account']);
     }
 
     public function test_administrator_cannot_reset_an_account_to_a_weak_password(): void

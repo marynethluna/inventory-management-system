@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, Lock, UserRound } from 'lucide-react';
+import { Eye, EyeOff, Lock, UserRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { AuthFooter, AuthLayout } from '../components/AuthLayout';
@@ -64,7 +64,7 @@ export default function Login() {
         <div className="field">
           <div className="label-row">
             <label htmlFor="password">Password</label>
-            <Link to="/forgot-password" className="label-link">
+            <Link to="/forgot-password" state={{ email: form.username }} className="label-link">
               Forgot password?
             </Link>
           </div>
@@ -103,16 +103,8 @@ export default function Login() {
         </button>
       </form>
 
-      <div className="auth-switch">
-        Need an account?{' '}
-        <Link to="/signup">
-          Create one <ArrowRight size={11} style={{ display: 'inline', verticalAlign: '-1px' }} />
-        </Link>
-      </div>
-
       <p className="login-note auth-note">
-        New self-registered accounts receive read-only (Viewer) access. An administrator can upgrade your role after
-        reviewing your request.
+        New accounts are created by your inventory administrator. Contact them if you need access.
       </p>
 
       <AuthFooter />

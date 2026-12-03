@@ -20,7 +20,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useToast } from '../context/ToastContext';
 import { PageHeader, SectionCard } from '../components/common';
-import { PasswordStrength, passwordIssues } from './Signup';
+import { PasswordStrength, passwordIssues } from '../components/PasswordRules';
 import { formatNumber } from '../utils/format';
 
 const TABS = [

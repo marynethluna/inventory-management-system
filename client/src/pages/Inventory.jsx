@@ -266,6 +266,7 @@ export default function Inventory() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [viewing, setViewing] = useState(null);
+  const [editOptionsItem, setEditOptionsItem] = useState(null);
   const [stockItem, setStockItem] = useState(null);
   const [stockAction, setStockAction] = useState('Stock In');
   const [archiveTarget, setArchiveTarget] = useState(null);
@@ -390,22 +391,15 @@ export default function Inventory() {
       <button type="button" className="icon-btn" title="View details" aria-label={`View ${item.name}`} onClick={() => setViewing(item)}>
         <Eye size={14} />
       </button>
-      {canEditStock && item.isActive && (
+      {(isStaff || (canEditStock && item.isActive)) && (
         <button
           type="button"
           className="icon-btn"
-          title="Edit stock"
-          aria-label={`Edit stock for ${item.name}`}
-          onClick={() => {
-            setStockAction('Stock In');
-            setStockItem(item);
-          }}
+          title="Edit stock or item details"
+          aria-label={`Edit ${item.name}`}
+          aria-haspopup="dialog"
+          onClick={() => setEditOptionsItem(item)}
         >
-          <ArrowLeftRight size={14} />
-        </button>
-      )}
-      {isStaff && (
-        <button type="button" className="icon-btn" title="Edit item" aria-label={`Edit ${item.name}`} onClick={() => { setEditing(item); setFormOpen(true); }}>
           <Pencil size={14} />
         </button>
       )}
@@ -635,6 +629,48 @@ export default function Inventory() {
           </>
         )}
       </SectionCard>
+
+      <Modal
+        open={Boolean(editOptionsItem)}
+        onClose={() => setEditOptionsItem(null)}
+        title={`Edit ${editOptionsItem?.name || 'item'}`}
+        description="Choose which part of this inventory record to edit."
+        size="narrow"
+        footer={
+          <button type="button" className="btn btn-secondary" onClick={() => setEditOptionsItem(null)}>
+            Cancel
+          </button>
+        }
+      >
+        <div className="edit-choice-list">
+          {canEditStock && editOptionsItem?.isActive && (
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => {
+                setStockAction('Stock In');
+                setStockItem(editOptionsItem);
+                setEditOptionsItem(null);
+              }}
+            >
+              Edit Stock
+            </button>
+          )}
+          {isStaff && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setEditing(editOptionsItem);
+                setFormOpen(true);
+                setEditOptionsItem(null);
+              }}
+            >
+              Edit Item
+            </button>
+          )}
+        </div>
+      </Modal>
 
       <ItemForm
         places={places}

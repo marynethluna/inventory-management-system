@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { BarChart3, Boxes, ClipboardList, ShieldCheck } from 'lucide-react';
 import { Logo } from './Logo';
 
@@ -71,11 +70,7 @@ export function AuthLayout({ children }) {
 export function AuthFooter() {
   return (
     <p className="login-foot">
-      Protected by role-based access control ·{' '}
-      <Link to="/privacy" className="login-foot-link">
-        Data privacy
-      </Link>{' '}
-      · School Inventory Management System v1.0
+      Protected by role-based access control · Data privacy · School Inventory Management System v1.0
     </p>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import {
   CalendarClock,
   CheckCircle2,
@@ -197,8 +198,13 @@ function BorrowModal({ open, onClose, items, onSaved }) {
 export default function Borrowing() {
   const { user } = useAuth();
   const toast = useToast();
-  const [status, setStatus] = useState('All');
-  const [filters, setFilters] = useState({ search: '', from: '', to: '' });
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
+  const [status, setStatus] = useState(() => {
+    const requestedStatus = searchParams.get('status');
+    return ['Borrowed', 'Overdue', 'Returned'].includes(requestedStatus) ? requestedStatus : 'All';
+  });
+  const [filters, setFilters] = useState(() => ({ search: searchParams.get('search') || '', from: '', to: '' }));
   const [page, setPage] = useState(1);
   const [data, setData] = useState(null);
   const [items, setItems] = useState([]);
@@ -209,10 +215,32 @@ export default function Borrowing() {
   const [reloadKey, setReloadKey] = useState(0);
 
   const canManageBorrows = can(user?.role, 'borrows:create');
+  const refresh = useCallback(() => setReloadKey((key) => key + 1), []);
+
+  useEffect(() => {
+    const requestedStatus = searchParams.get('status');
+    setStatus(['Borrowed', 'Overdue', 'Returned'].includes(requestedStatus) ? requestedStatus : 'All');
+    setPage(1);
+  }, [location.key, searchParams]);
 
   useEffect(() => {
     api.get('/items', { limit: 100, borrowableOnly: true }).then((result) => setItems(result.items)).catch(() => setItems([]));
   }, [reloadKey]);
+
+  useEffect(() => {
+    let timer;
+    const scheduleDailyRefresh = () => {
+      const nextMidnight = new Date();
+      nextMidnight.setHours(24, 0, 0, 0);
+      timer = setTimeout(() => {
+        refresh();
+        scheduleDailyRefresh();
+      }, nextMidnight.getTime() - Date.now());
+    };
+
+    scheduleDailyRefresh();
+    return () => clearTimeout(timer);
+  }, [refresh]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -239,7 +267,6 @@ export default function Borrowing() {
   }, [load, reloadKey]);
 
   const summary = data?.summary || {};
-  const refresh = () => setReloadKey((key) => key + 1);
 
   const handleReturn = async () => {
     if (!returnTarget) return;
@@ -393,6 +420,11 @@ export default function Borrowing() {
                           <CalendarClock size={12} style={{ color: 'var(--muted-light)' }} />
                           {formatDateTime(borrow.expectedReturnDate)}
                         </span>
+                        {borrow.displayStatus === 'Overdue' && (
+                          <div className="cell-sub overdue-duration">
+                            {borrow.overdueDays} {borrow.overdueDays === 1 ? 'day' : 'days'} overdue
+                          </div>
+                        )}
                         {borrow.actualReturnDate && <div className="cell-sub">Returned {formatDateTime(borrow.actualReturnDate)}</div>}
                       </td>
                       <td><BorrowStatusBadge status={borrow.displayStatus} /></td>

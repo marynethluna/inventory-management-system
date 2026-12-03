@@ -5,7 +5,6 @@ import { ToastProvider } from './context/ToastContext';
 import { ChartProvider } from './context/ChartContext';
 import { Layout } from './components/Layout';
 import Login from './pages/Login';
-import Signup from './pages/Signup';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import Dashboard from './pages/Dashboard';
@@ -83,7 +82,7 @@ function AppRoutes() {
     <Routes>
       {/* Public routes — the only pages reachable without signing in. */}
       <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-      <Route path="/signup" element={<PublicOnly><Signup /></PublicOnly>} />
+      <Route path="/signup" element={<Navigate to="/login" replace />} />
       <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
       <Route path="/reset-password" element={<ResetPassword />} />
 

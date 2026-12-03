@@ -4,7 +4,6 @@ namespace App\Providers;
 
 use App\Models\User;
 use Closure;
-use Illuminate\Auth\Notifications\ResetPassword as ResetPasswordNotification;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -19,15 +18,6 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        ResetPasswordNotification::createUrlUsing(static function (User $user, string $token): string {
-            $query = http_build_query([
-                'token' => $token,
-                'email' => $user->getEmailForPasswordReset(),
-            ]);
-
-            return rtrim((string) config('app.url'), '/').'/reset-password?'.$query;
-        });
-
         Password::defaults(static fn (): Password => Password::min(8)
             ->mixedCase()
             ->numbers()

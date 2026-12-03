@@ -11,6 +11,8 @@ use App\Models\BorrowRecord;
 use App\Models\Category;
 use App\Models\Item;
 use App\Models\StockTransaction;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 
 class DashboardController extends Controller
@@ -42,12 +44,13 @@ class DashboardController extends Controller
         $categories = $categoryRows->map(function ($cat) use ($catTotal) {
             $qty = (int) ($cat->items_sum_quantity ?? 0);
             $low = Item::where('is_active', true)->where('category_id', $cat->id)->whereColumn('quantity', '<=', 'minimum_stock')->count();
+
             return [
-                'name'     => $cat->name,
-                'items'    => (int) $cat->items_count,
+                'name' => $cat->name,
+                'items' => (int) $cat->items_count,
                 'quantity' => $qty,
                 'lowStock' => $low,
-                'percent'  => (int) round(($qty / $catTotal) * 100),
+                'percent' => (int) round(($qty / $catTotal) * 100),
             ];
         });
 
@@ -58,10 +61,10 @@ class DashboardController extends Controller
             ->get();
 
         $typeMap = [
-            'Stock In'   => 'stockIn',
-            'Stock Out'  => 'stockOut',
-            'Borrowed'   => 'borrowed',
-            'Returned'   => 'returned',
+            'Stock In' => 'stockIn',
+            'Stock Out' => 'stockOut',
+            'Borrowed' => 'borrowed',
+            'Returned' => 'returned',
             'Adjustment' => 'adjustment',
         ];
         $movementByDay = [];
@@ -76,11 +79,11 @@ class DashboardController extends Controller
         for ($i = 0; $i < 7; $i++) {
             $dayKey = $startOfWindow->copy()->addDays($i)->toDateString();
             $movement[] = [
-                'date'       => $dayKey,
-                'stockIn'    => $movementByDay[$dayKey]['stockIn'] ?? 0,
-                'stockOut'   => $movementByDay[$dayKey]['stockOut'] ?? 0,
-                'borrowed'   => $canReadBorrows ? ($movementByDay[$dayKey]['borrowed'] ?? 0) : null,
-                'returned'   => $canReadBorrows ? ($movementByDay[$dayKey]['returned'] ?? 0) : null,
+                'date' => $dayKey,
+                'stockIn' => $movementByDay[$dayKey]['stockIn'] ?? 0,
+                'stockOut' => $movementByDay[$dayKey]['stockOut'] ?? 0,
+                'borrowed' => $canReadBorrows ? ($movementByDay[$dayKey]['borrowed'] ?? 0) : null,
+                'returned' => $canReadBorrows ? ($movementByDay[$dayKey]['returned'] ?? 0) : null,
                 'adjustment' => $movementByDay[$dayKey]['adjustment'] ?? 0,
             ];
         }
@@ -104,16 +107,16 @@ class DashboardController extends Controller
             : collect();
         $recentActivities = Gate::allows('logs:read')
             ? ActivityLog::orderByDesc('created_at')->orderByDesc('id')->limit(6)->get()->map(fn ($log) => [
-                'id'            => (string) $log->id,
-                'actorName'     => $log->actor_name,
+                'id' => (string) $log->id,
+                'actorName' => $log->actor_name,
                 'actorUsername' => $log->actor_username,
-                'actorRole'     => $log->actor_role,
-                'action'        => $log->action,
-                'entityType'    => $log->entity_type,
-                'entityId'      => $log->entity_id,
-                'entityLabel'   => $log->entity_label,
-                'details'       => $log->details,
-                'createdAt'     => $log->created_at?->toISOString(),
+                'actorRole' => $log->actor_role,
+                'action' => $log->action,
+                'entityType' => $log->entity_type,
+                'entityId' => $log->entity_id,
+                'entityLabel' => $log->entity_label,
+                'details' => $log->details,
+                'createdAt' => $log->created_at?->toISOString(),
             ])
             : collect();
 
@@ -134,32 +137,32 @@ class DashboardController extends Controller
 
         return response()->json([
             'generatedAt' => $now->toISOString(),
-            'stats'       => [
-                'totalItems'           => $totalItems,
+            'stats' => [
+                'totalItems' => $totalItems,
                 'totalAvailableStocks' => $totalAvailableStocks,
-                'lowStockItems'        => $lowStockCount,
-                'outOfStockItems'      => $outOfStockCount,
-                'inStockItems'         => $inStockCount,
-                'totalBorrowedItems'   => $totalBorrowedItems,
-                'activeBorrowRecords'  => $activeBorrowRecords,
-                'overdueBorrows'       => $overdueBorrows,
-                'totalCategories'      => $categories->count(),
-                'stockInThisMonth'     => (int) ($monthRows['Stock In']->quantity ?? 0),
-                'stockOutThisMonth'    => (int) ($monthRows['Stock Out']->quantity ?? 0),
-                'borrowedThisMonth'    => $canReadBorrows ? (int) ($monthRows['Borrowed']->quantity ?? 0) : null,
-                'returnedThisMonth'    => $canReadBorrows ? (int) ($monthRows['Returned']->quantity ?? 0) : null,
-                'transactionsThisMonth'=> $canReadTransactions ? (int) $monthRows->sum('count') : null,
+                'lowStockItems' => $lowStockCount,
+                'outOfStockItems' => $outOfStockCount,
+                'inStockItems' => $inStockCount,
+                'totalBorrowedItems' => $totalBorrowedItems,
+                'activeBorrowRecords' => $activeBorrowRecords,
+                'overdueBorrows' => $overdueBorrows,
+                'totalCategories' => $categories->count(),
+                'stockInThisMonth' => (int) ($monthRows['Stock In']->quantity ?? 0),
+                'stockOutThisMonth' => (int) ($monthRows['Stock Out']->quantity ?? 0),
+                'borrowedThisMonth' => $canReadBorrows ? (int) ($monthRows['Borrowed']->quantity ?? 0) : null,
+                'returnedThisMonth' => $canReadBorrows ? (int) ($monthRows['Returned']->quantity ?? 0) : null,
+                'transactionsThisMonth' => $canReadTransactions ? (int) $monthRows->sum('count') : null,
             ],
-            'categories'         => $categories,
-            'movement'           => $movement,
+            'categories' => $categories,
+            'movement' => $movement,
             'recentTransactions' => TransactionResource::collection($recentTransactions),
-            'recentActivities'   => $recentActivities,
-            'lowStockItems'      => ItemResource::collection($lowStockItems),
-            'activeBorrows'      => BorrowResource::collection($activeBorrows),
+            'recentActivities' => $recentActivities,
+            'lowStockItems' => ItemResource::collection($lowStockItems),
+            'activeBorrows' => BorrowResource::collection($activeBorrows),
         ]);
     }
 
-    public function notifications()
+    public function notifications(Request $request)
     {
         Gate::authorize('dashboard:read');
         $now = now();
@@ -185,21 +188,147 @@ class DashboardController extends Controller
                 ->orderBy('expected_return_date')
                 ->limit(5)
                 ->get()
-                ->map(fn ($r) => [
-                    'id'                 => (string) $r->id,
-                    'reference'          => $r->reference,
-                    'borrowerName'       => $r->borrower_name,
-                    'itemName'           => $r->item?->name ?? 'Item',
-                    'quantity'           => $r->quantity,
-                    'expectedReturnDate' => $r->expected_return_date?->toISOString(),
+                ->map(fn (BorrowRecord $borrow) => [
+                    'id' => (string) $borrow->id,
+                    'reference' => $borrow->reference,
+                    'borrowerName' => $borrow->borrower_name,
+                    'itemName' => $borrow->item?->name ?? 'Item',
+                    'quantity' => $borrow->quantity,
+                    'expectedReturnDate' => $borrow->expected_return_date?->toISOString(),
+                    'overdueDays' => $borrow->overdue_days,
                 ])
             : collect();
 
+        $readKeys = DB::table('notification_reads')
+            ->where('user_id', $request->user()->id)
+            ->pluck('notification_key')
+            ->all();
+        $readKeys = array_fill_keys($readKeys, true);
+
+        $lowStockNotifications = $lowStock->map(function (Item $item) use ($readKeys) {
+            $key = "low_stock:{$item->id}";
+
+            return array_merge((new ItemResource($item))->resolve(), [
+                'isRead' => isset($readKeys[$key]),
+            ]);
+        });
+        $outOfStockNotifications = $outOfStock->map(function (Item $item) use ($readKeys) {
+            $key = "out_of_stock:{$item->id}";
+
+            return array_merge((new ItemResource($item))->resolve(), [
+                'isRead' => isset($readKeys[$key]),
+            ]);
+        });
+        $overdueNotifications = $overdue->map(function (array $borrow) use ($readKeys) {
+            $key = "overdue_borrow:{$borrow['id']}";
+
+            return array_merge($borrow, [
+                'isRead' => isset($readKeys[$key]),
+            ]);
+        });
+
         return response()->json([
-            'lowStock'       => ItemResource::collection($lowStock),
-            'outOfStock'     => ItemResource::collection($outOfStock),
-            'overdueBorrows' => $overdue,
-            'total'          => $lowStock->count() + $outOfStock->count() + $overdue->count(),
+            'lowStock' => $lowStockNotifications,
+            'outOfStock' => $outOfStockNotifications,
+            'overdueBorrows' => $overdueNotifications,
+            'total' => $lowStockNotifications->count() + $outOfStockNotifications->count() + $overdueNotifications->count(),
+            'unreadTotal' => $lowStockNotifications->where('isRead', false)->count()
+                + $outOfStockNotifications->where('isRead', false)->count()
+                + $overdueNotifications->where('isRead', false)->count(),
         ]);
+    }
+
+    public function markNotificationRead(Request $request)
+    {
+        Gate::authorize('dashboard:read');
+
+        $data = $request->validate([
+            'type' => ['required', 'in:low_stock,out_of_stock,overdue_borrow'],
+            'id' => ['required', 'integer', 'min:1'],
+        ]);
+        $id = (int) $data['id'];
+
+        if ($data['type'] === 'low_stock') {
+            $isActiveNotification = Item::whereKey($id)
+                ->where('is_active', true)
+                ->where('quantity', '>', 0)
+                ->whereColumn('quantity', '<=', 'minimum_stock')
+                ->exists();
+        } elseif ($data['type'] === 'out_of_stock') {
+            $isActiveNotification = Item::whereKey($id)
+                ->where('is_active', true)
+                ->where('quantity', 0)
+                ->exists();
+        } else {
+            Gate::authorize('borrows:read');
+
+            $isActiveNotification = BorrowRecord::whereKey($id)
+                ->where('status', 'Borrowed')
+                ->where('expected_return_date', '<', now())
+                ->exists();
+        }
+
+        abort_unless($isActiveNotification, 404);
+
+        $now = now();
+        DB::table('notification_reads')->upsert([[
+            'user_id' => $request->user()->id,
+            'notification_key' => "{$data['type']}:{$id}",
+            'read_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]], ['user_id', 'notification_key'], ['read_at', 'updated_at']);
+
+        return response()->json(['isRead' => true]);
+    }
+
+    public function markAllNotificationsRead(Request $request)
+    {
+        Gate::authorize('dashboard:read');
+
+        $notificationKeys = Item::where('is_active', true)
+            ->where('quantity', '>', 0)
+            ->whereColumn('quantity', '<=', 'minimum_stock')
+            ->orderBy('quantity')
+            ->limit(6)
+            ->pluck('id')
+            ->map(fn ($id): string => "low_stock:{$id}")
+            ->concat(
+                Item::where('is_active', true)
+                    ->where('quantity', 0)
+                    ->limit(6)
+                    ->pluck('id')
+                    ->map(fn ($id): string => "out_of_stock:{$id}")
+            );
+
+        if (Gate::allows('borrows:read')) {
+            $notificationKeys = $notificationKeys->concat(
+                BorrowRecord::where('status', 'Borrowed')
+                    ->where('expected_return_date', '<', now())
+                    ->orderBy('expected_return_date')
+                    ->limit(5)
+                    ->pluck('id')
+                    ->map(fn ($id): string => "overdue_borrow:{$id}")
+            );
+        }
+
+        $now = now();
+        $rows = $notificationKeys->map(fn (string $key): array => [
+            'user_id' => $request->user()->id,
+            'notification_key' => $key,
+            'read_at' => $now,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ])->all();
+
+        if ($rows !== []) {
+            DB::table('notification_reads')->upsert(
+                $rows,
+                ['user_id', 'notification_key'],
+                ['read_at', 'updated_at']
+            );
+        }
+
+        return response()->json(['markedCount' => count($rows)]);
     }
 }

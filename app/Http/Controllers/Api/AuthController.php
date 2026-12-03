@@ -2,19 +2,21 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Exceptions\PasswordResetException;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\UserResource;
 use App\Models\User;
+use App\Services\PasswordResetService;
 use App\Traits\LogsActivity;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
+use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
@@ -77,101 +79,93 @@ class AuthController extends Controller
         return response()->json($response);
     }
 
-    public function signup(Request $request)
+    public function sendPasswordResetLink(Request $request, PasswordResetService $passwordResetService): JsonResponse
     {
         $data = $request->validate([
-            'name' => ['required', 'string', 'min:2', 'max:80'],
-            'email' => ['required', 'email', 'max:120', 'unique:users,email'],
-            'password' => ['required', 'string', 'max:72', 'confirmed:confirmPassword', Password::defaults()],
+            'login' => ['required', 'email', 'max:120'],
         ]);
 
-        $base = preg_replace('/[^a-z0-9._-]/', '', strtolower(explode('@', $data['email'])[0])) ?: 'user';
-        $username = strlen($base) >= 3 ? substr($base, 0, 24) : 'usr-'.$base;
-        $suffix = 1;
-        while (User::where('username', $username)->exists()) {
-            $suffix++;
-            $username = substr($base, 0, 24).$suffix;
-        }
-
-        $user = User::create([
-            'name' => trim($data['name']),
-            'username' => $username,
-            'email' => strtolower(trim($data['email'])),
-            'role' => 'Viewer',
-            'is_active' => true,
-            'password' => $data['password'],
-        ]);
-
-        $token = $this->authenticate($request, $user);
-        $this->logActivity($request, 'Signed up for an account', 'User', (string) $user->id, $user->username, 'Self-registered as Viewer');
-
-        $response = [
-            'message' => 'Your account was created with read-only (Viewer) access.',
-            'user' => new UserResource($user),
-        ];
-
-        if ($token !== null) {
-            $response['token'] = $token;
-        }
-
-        return response()->json($response, 201);
+        return response()->json($passwordResetService->send($data['login'], $request->ip()));
     }
 
-    public function sendPasswordResetLink(Request $request)
+    public function verifyPasswordReset(Request $request, PasswordResetService $passwordResetService): JsonResponse
     {
         $data = $request->validate([
-            'email' => ['required', 'email', 'max:120'],
+            'login' => ['nullable', 'required_without:token', 'email', 'max:120'],
+            'token' => ['nullable', 'required_without:login', 'string', 'max:128'],
+            'code' => ['nullable', 'required_with:login', 'digits:6'],
         ]);
 
-        PasswordBroker::sendResetLink([
-            'email' => strtolower(trim($data['email'])),
-        ]);
-
-        return response()->json([
-            'message' => 'If an account exists for that email, a password reset link has been sent.',
-        ]);
-    }
-
-    public function resetPassword(Request $request)
-    {
-        $data = $request->validate([
-            'email' => ['required', 'email', 'max:120'],
-            'token' => ['required', 'string'],
-            'password' => ['required', 'string', 'max:72', 'confirmed:confirmPassword', Password::defaults()],
-            'confirmPassword' => ['required', 'string', 'max:72'],
-        ]);
-
-        $status = PasswordBroker::reset([
-            'email' => strtolower(trim($data['email'])),
-            'token' => $data['token'],
-            'password' => $data['password'],
-        ], function (User $user, string $password) use ($request): void {
-            DB::transaction(function () use ($user, $password, $request): void {
-                $user->forceFill([
-                    'password' => $password,
-                    'password_changed_at' => now(),
-                    'remember_token' => Str::random(60),
-                ])->save();
-                $user->tokens()->delete();
-
-                $this->logActivity(
-                    $request,
-                    'Reset password',
-                    'User',
-                    (string) $user->id,
-                    $user->username,
-                    'Password reset through email link',
-                );
-            });
-        });
-
-        if ($status !== PasswordBroker::PASSWORD_RESET) {
+        if (isset($data['token']) && (isset($data['login']) || isset($data['code']))) {
             return response()->json([
-                'message' => 'This password reset link is invalid or has expired.',
+                'message' => 'Use either a reset link or an email and code.',
             ], 422);
         }
 
-        return response()->json(['message' => 'Password reset successfully.']);
+        try {
+            if (isset($data['token'])) {
+                $passwordResetService->verifyToken($data['token']);
+            } else {
+                $passwordResetService->verifyCode($data['login'], $data['code']);
+            }
+        } catch (PasswordResetException $exception) {
+            return response()->json(['message' => $exception->getMessage()], $exception->status);
+        }
+
+        return response()->json(['message' => 'Code verified.']);
+    }
+
+    public function resetPassword(Request $request, PasswordResetService $passwordResetService): JsonResponse
+    {
+        $data = $request->validate([
+            'login' => ['nullable', 'required_without:token', 'email', 'max:120'],
+            'token' => ['nullable', 'required_without:login', 'string', 'max:128'],
+            'code' => ['nullable', 'required_with:login', 'digits:6'],
+            'password' => ['required', 'string', 'max:72', Password::defaults()],
+            'confirm_password' => ['required', 'string', 'max:72', 'same:password'],
+        ]);
+
+        if (isset($data['token']) && (isset($data['login']) || isset($data['code']))) {
+            return response()->json([
+                'message' => 'Use either a reset link or an email and code.',
+            ], 422);
+        }
+
+        try {
+            $user = $passwordResetService->reset(
+                $data['login'] ?? null,
+                $data['code'] ?? null,
+                $data['token'] ?? null,
+                $data['password'],
+            );
+        } catch (PasswordResetException $exception) {
+            return response()->json(['message' => $exception->getMessage()], $exception->status);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => $exception->validator->errors()->first(),
+                'errors' => $exception->errors(),
+            ], 422);
+        }
+
+        $this->logActivity(
+            $request,
+            'Reset password',
+            'User',
+            (string) $user->id,
+            $user->username,
+            'Password reset through email code or link',
+        );
+
+        if ($request->hasSession() && Auth::guard('web')->id() === $user->id) {
+            Auth::guard('web')->logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+        }
+
+        return response()->json([
+            'message' => 'Your password has been reset. Log in with your new password.',
+            'redirect' => '/login',
+        ]);
     }
 
     public function me(Request $request)

@@ -87,22 +87,73 @@ New or changed passwords must be at least 8 characters and include at least one 
 
 If upgrading a database created by an earlier release, change the existing Administrator password immediately. Running the seeder does not replace an Administrator account that already exists.
 
-## Mailtrap SMTP for Local Testing
+## Forgot Password
 
-The password reset form sends reset emails through Laravel's configured mailer. To test delivery with Mailtrap, copy the SMTP host, port, username, and password from your Mailtrap Email Testing inbox into your local `.env` file:
+The inventory application adapts this flow for its existing Laravel + React account system. All active Administrator, Inventory Staff, and Viewer accounts share the same sign-in and can reset by email. This is not a customer-only page: the application has no separate admin login or customer role. The flow is email-only because user accounts do not have a mobile-number field. It does not use SMS or a message webhook.
 
-```dotenv
-MAIL_MAILER=smtp
-MAIL_SCHEME=smtp
-MAIL_HOST=your-mailtrap-smtp-host
-MAIL_PORT=your-mailtrap-smtp-port
-MAIL_USERNAME=your-mailtrap-username
-MAIL_PASSWORD=your-mailtrap-password
-MAIL_FROM_ADDRESS="no-reply@example.com"
-MAIL_FROM_NAME="${APP_NAME}"
+### Customer guide
+
+1. On **Log in**, select **Forgot password?**. If you already entered your email on the sign-in page, it is carried to the reset form.
+2. Enter the email address on your account and select **Send reset code**.
+3. If an account matches, a 6-digit code and a one-click reset link are sent to that email. The page shows a masked address; the response does not confirm whether the account exists.
+4. Enter the code and select **Verify code**. If the email is missing, check your spam folder. **Resend code** becomes available after 60 seconds.
+5. Choose and confirm a new password. It must meet the password checklist and differ from your current password. A reset link in the email skips directly to this step.
+6. After success, sign in with the new password. Existing sessions and API tokens are revoked; you will be signed out on all devices.
+
+Codes and links expire after 15 minutes. A reset link or code can complete a reset only once.
+
+### Developer / instructor flow
+
+```text
+Login → ForgotPassword.jsx
+  → POST /api/auth/forgot { login }
+  → generic response; eligible account gets an email with a code + reset link
+      ├─ code → POST /api/auth/reset/verify { login, code }
+      │        → POST /api/auth/reset { login, code, password, confirm_password }
+      └─ link /reset-password?token=…
+               → POST /api/auth/reset/verify { token }
+               → POST /api/auth/reset { token, password, confirm_password }
+  → update password, revoke sessions/tokens, send change-confirmation email
+  → sign in with the new password
 ```
 
-Replace the example values with the credentials shown in Mailtrap; do not commit them or share your `.env` file. Make sure `APP_URL` matches the address used to open the app, then run `php artisan config:clear` and restart the Laravel server. Mailtrap Email Testing captures messages for inspection and does not deliver them to real recipients; use Mailtrap Email Sending with a verified sender domain for real delivery.
+**API endpoints**
+
+| Method and path | Request body | Result |
+| --- | --- | --- |
+| `POST /api/auth/forgot` | `{ "login": "person@example.com" }` | Always returns the same generic message, a masked `sent_to`, `expires_in: 900`, and `resend_after: 60`. Invalid email format returns 422. At most 3 reset emails are issued per account per 15 minutes, with a 60-second cooldown; capped requests still get the generic response and no new email. |
+| `POST /api/auth/reset/verify` | `{ "login": "...", "code": "123456" }` or `{ "token": "..." }` | 200 when valid; 422 for a wrong code; 410 for an expired, missing, or used request; 429 after five wrong codes. Verification does not consume a valid code or link. |
+| `POST /api/auth/reset` | `{ "login": "...", "code": "...", "password": "...", "confirm_password": "..." }` or `{ "token": "...", "password": "...", "confirm_password": "..." }` | 200 with `redirect: "/login"`; 422 for password/confirmation problems; 410 for an expired or used request; 429 for a locked request. |
+
+The matching controller and flow logic are in `app/Http/Controllers/Api/AuthController.php` and `app/Services/PasswordResetService.php`. Reset records are stored in the SQL `password_reset_requests` table with `user_id`, SHA-256 `code_hash` and `token_hash`, email `channel`, masked `sent_to`, `attempts`, `expires_at`, `used_at`, `ip_address`, and timestamps. Expired records are pruned one day after expiry by the daily Laravel scheduler.
+
+**Security controls and why they matter**
+
+- Unknown and deactivated accounts receive the same generic answer, preventing account discovery. The displayed masked destination is derived from the submitted address.
+- Only SHA-256 hashes of the code and link token are stored. A new request cancels older unused requests; valid credentials are claimed in a database transaction so concurrent requests cannot both reset the password.
+- Each request expires after 15 minutes. Five incorrect code entries lock it; new requests are limited to 3 per account per 15 minutes and one per 60 seconds.
+- Password requirements are checked before code consumption, and the new password cannot match the current one. The browser checklist is backed by server-side validation.
+- On reset, the password is hashed using the configured bcrypt hasher (the repository's example sets `BCRYPT_ROUNDS=12`), the remember token is rotated, database-backed sessions are removed, Sanctum tokens are revoked, and a password-changed email is sent.
+- The default session configuration is `SESSION_DRIVER=database`. Keep database-backed sessions enabled for immediate all-device session revocation; Sanctum tokens are revoked regardless.
+- The configured Laravel mailer delivers email. With `MAIL_MAILER=log` outside production, the page displays the code in a **Demo code** box so the flow can be exercised without an email provider. The demo code is never returned in production. Configure a real Laravel mailer for delivery to real inboxes; delivery does not use a custom webhook.
+
+**FAQ**
+
+- **I didn't get the code:** Check the spam folder and confirm the email address. Try **Resend code** after the 60-second cooldown. In local demo mode, use the displayed Demo code.
+- **The code says expired:** Reset codes and links expire after 15 minutes. Start again and request a new one.
+- **Too many wrong codes:** Five incorrect entries lock that request. Start again and request a new code, subject to the resend and account limits.
+- **Can I use my mobile number?** No. This application currently supports email addresses only; it has no mobile-number field or SMS delivery.
+- **Will I be logged out?** Yes. Database-backed sessions and Sanctum API tokens are revoked, and you must sign in again.
+
+**Demo / defense checklist**
+
+- [ ] Complete the email-code happy path and confirm the new password works at sign-in.
+- [ ] Open a reset email link and verify it goes directly to the new-password step.
+- [ ] Submit a wrong code five times; confirm the attempts-left messages and lockout.
+- [ ] Use an expired link and then reuse a successful code or link; each must be rejected.
+- [ ] Try the current password as the new password; confirm the code remains usable.
+- [ ] Request a reset for an unknown email; confirm the generic response and no email/reset record.
+- [ ] With non-production `MAIL_MAILER=log`, confirm the Demo code appears. With a configured real mailer, confirm email delivery and that no demo code is returned; verify production never displays it.
 
 ---
 

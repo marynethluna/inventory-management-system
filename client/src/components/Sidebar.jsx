@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { NAV_ITEMS, can } from '../utils/permissions';
 import { Logo } from './Logo';
 
@@ -36,6 +37,7 @@ export function Sidebar({ open, pinned, isMobile, onClose, onReveal, onHide, onT
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { theme } = useTheme();
 
   const items = NAV_ITEMS.filter((item) => can(user?.role, item.permission));
   const groups = [...new Set(items.map((item) => item.group))];
@@ -64,7 +66,7 @@ export function Sidebar({ open, pinned, isMobile, onClose, onReveal, onHide, onT
         onFocus={isMobile ? undefined : onReveal}
       >
         <div className="sidebar-brand">
-          <Logo height={26} tone="dark" alt="" className="brand-emblem" />
+          <Logo height={26} tone={theme === 'light' ? 'light' : 'dark'} alt="" className="brand-emblem" />
           <div className="sidebar-label sidebar-brand-text">
             <b>School Inventory</b>
             <small>Laboratory Management</small>

@@ -25,6 +25,7 @@ class BorrowResource extends JsonResource
             'actualReturnDate' => $this->actual_return_date?->toISOString(),
             'status' => $this->status,
             'displayStatus' => $this->display_status,
+            'overdueDays' => $this->overdue_days,
             'remarks' => $this->remarks ?? '',
             'recordedBy' => $this->recorder ? [
                 'id' => (string) $this->recorder->id,

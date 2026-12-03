@@ -92,7 +92,7 @@ async function request(path, { method = 'GET', body, params, signal } = {}) {
     }
     const error = new Error(data?.message || `Request failed with status ${response.status}.`);
     error.status = response.status;
-    error.details = data?.details;
+    error.details = data?.details || data?.errors;
     throw error;
   }
 

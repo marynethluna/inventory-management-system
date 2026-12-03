@@ -34,7 +34,13 @@ export function Layout() {
   // suppressed until the pointer actually leaves the sidebar, so the click
   // result cannot be undone by the pointer still resting on the sidebar.
   const [hoverSuppressed, setHoverSuppressed] = useState(false);
-  const [notifications, setNotifications] = useState({ lowStock: [], outOfStock: [], overdueBorrows: [], total: 0 });
+  const [notifications, setNotifications] = useState({
+    lowStock: [],
+    outOfStock: [],
+    overdueBorrows: [],
+    total: 0,
+    unreadTotal: 0,
+  });
   const hideTimer = useRef(null);
 
   const loadNotifications = useCallback(async () => {
@@ -44,6 +50,43 @@ export function Layout() {
     } catch {
       /* non-critical */
     }
+  }, []);
+
+  const markNotificationRead = useCallback(async (type, id) => {
+    const collectionByType = {
+      low_stock: 'lowStock',
+      out_of_stock: 'outOfStock',
+      overdue_borrow: 'overdueBorrows',
+    };
+    const collection = collectionByType[type];
+    if (!collection) {
+      throw new Error('Unsupported notification type.');
+    }
+
+    await api.post('/dashboard/notifications/read', { type, id });
+    setNotifications((current) => {
+      const notification = current[collection]?.find((entry) => String(entry.id) === String(id));
+      if (!notification || notification.isRead) return current;
+
+      return {
+        ...current,
+        [collection]: current[collection].map((entry) => (
+          String(entry.id) === String(id) ? { ...entry, isRead: true } : entry
+        )),
+        unreadTotal: Math.max(0, (current.unreadTotal || 0) - 1),
+      };
+    });
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    await api.post('/dashboard/notifications/read-all');
+    setNotifications((current) => ({
+      ...current,
+      lowStock: current.lowStock.map((entry) => ({ ...entry, isRead: true })),
+      outOfStock: current.outOfStock.map((entry) => ({ ...entry, isRead: true })),
+      overdueBorrows: current.overdueBorrows.map((entry) => ({ ...entry, isRead: true })),
+      unreadTotal: 0,
+    }));
   }, []);
 
   useEffect(() => {
@@ -152,6 +195,8 @@ export function Layout() {
           pinned={pinned && isDesktop}
           notifications={notifications}
           onRefreshNotifications={loadNotifications}
+          onMarkNotificationRead={markNotificationRead}
+          onMarkAllNotificationsRead={markAllNotificationsRead}
         />
         <main className="content" onMouseEnter={scheduleHide} onFocus={scheduleHide} aria-live="polite">
           <Outlet />

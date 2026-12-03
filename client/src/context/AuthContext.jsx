@@ -41,13 +41,6 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
-  const signup = useCallback(async ({ name, email, password, confirmPassword }) => {
-    const data = await api.post('/auth/signup', { name, email, password, confirmPassword });
-    setMemoryToken(data.token);
-    setUser(data.user);
-    return data.user;
-  }, []);
-
   const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout');
@@ -66,13 +59,12 @@ export function AuthProvider({ children }) {
       user,
       loading,
       login,
-      signup,
       logout,
       refresh,
       hasPermission,
       isAdmin: user?.role === 'Administrator',
     }),
-    [user, loading, login, signup, logout, refresh, hasPermission]
+    [user, loading, login, logout, refresh, hasPermission]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

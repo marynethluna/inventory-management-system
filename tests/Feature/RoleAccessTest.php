@@ -149,6 +149,48 @@ class RoleAccessTest extends TestCase
         $this->assertDatabaseMissing('places', ['name' => 'Viewer-created storage']);
     }
 
+    public function test_only_administrators_can_create_accounts_and_assign_roles(): void
+    {
+        $administrator = $this->createUser('account-creation-admin', 'Administrator');
+        $staff = $this->createUser('account-creation-staff', 'Inventory Staff');
+        $viewer = $this->createUser('account-creation-viewer');
+        $account = [
+            'name' => 'New Inventory Staff',
+            'username' => 'new-inventory-staff',
+            'email' => 'new-inventory-staff@example.com',
+            'role' => 'Inventory Staff',
+            'password' => 'StrongPassword1!',
+        ];
+
+        $this->actingAs($administrator, 'sanctum')
+            ->postJson('/api/users', $account)
+            ->assertCreated()
+            ->assertJsonPath('user.role', 'Inventory Staff');
+
+        $this->actingAs($staff, 'sanctum')
+            ->postJson('/api/users', [
+                ...$account,
+                'username' => 'staff-created-account',
+                'email' => 'staff-created-account@example.com',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($viewer, 'sanctum')
+            ->postJson('/api/users', [
+                ...$account,
+                'username' => 'viewer-created-account',
+                'email' => 'viewer-created-account@example.com',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('users', [
+            'username' => 'new-inventory-staff',
+            'role' => 'Inventory Staff',
+        ]);
+        $this->assertDatabaseMissing('users', ['username' => 'staff-created-account']);
+        $this->assertDatabaseMissing('users', ['username' => 'viewer-created-account']);
+    }
+
     public function test_viewer_dashboard_omits_transaction_borrowing_and_activity_rows(): void
     {
         $viewer = $this->createUser('dashboard-viewer');

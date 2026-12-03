@@ -21,7 +21,7 @@ import { PageHeader, StatCard, EmptyState, LoadingState, Pagination, SectionCard
 import { Modal } from '../components/Modal';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { formatDate, formatDateTime, formatNumber } from '../utils/format';
-import { PasswordStrength, passwordIssues } from './Signup';
+import { PasswordStrength, passwordIssues } from '../components/PasswordRules';
 
 const LIMIT = 20;
 const ROLES = ['Administrator', 'Inventory Staff', 'Viewer'];
@@ -143,7 +143,7 @@ function UserModal({ open, onClose, user, onSaved }) {
             <select id="user-role" className="select" value={form.role} onChange={(event) => setForm({ ...form, role: event.target.value })}>
               {ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
             </select>
-            <span className="field-hint">Permissions are enforced by the API.</span>
+            <span className="field-hint">Access permissions are assigned by role and enforced by the API.</span>
           </div>
           <div className="field span-2">
             <label htmlFor="user-email">Email address {!user && <span className="req">*</span>}</label>

@@ -17,7 +17,9 @@ Route::get('/health', fn () => ['status' => 'ok', 'service' => 'school-inventory
 
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:auth-login');
-    Route::post('/signup', [AuthController::class, 'signup'])->middleware('throttle:10,1');
+    Route::post('/forgot', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:5,1');
+    Route::post('/reset/verify', [AuthController::class, 'verifyPasswordReset'])->middleware('throttle:10,1');
+    Route::post('/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
     Route::post('/forgot-password', [AuthController::class, 'sendPasswordResetLink'])->middleware('throttle:5,1');
     Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:5,1');
 
@@ -33,6 +35,8 @@ Route::prefix('auth')->group(function () {
 Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index']);
     Route::get('/dashboard/notifications', [DashboardController::class, 'notifications']);
+    Route::post('/dashboard/notifications/read', [DashboardController::class, 'markNotificationRead']);
+    Route::post('/dashboard/notifications/read-all', [DashboardController::class, 'markAllNotificationsRead']);
 
     Route::get('/items/meta/units', [ItemController::class, 'metaUnits']);
     Route::patch('/items/{item}/restore', [ItemController::class, 'restore']);
